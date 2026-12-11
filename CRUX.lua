@@ -22,6 +22,27 @@ local function make(class,props,parent)
 end
 local gui=make("ScreenGui",{Name="CRUX",ResetOnSpawn=false,IgnoreGuiInset=true,ZIndexBehavior=Enum.ZIndexBehavior.Sibling},playerGui)
 local main=make("Frame",{Name="Main",Size=UDim2.fromOffset(820,700),Position=UDim2.new(.5,-410,.5,-350),BackgroundColor3=theme.bg,BorderSizePixel=0},gui)
+
+-- Mobile: persistent floating toggle button; desktop: RightShift only.
+local touchDevice = UIS.TouchEnabled and not UIS.KeyboardEnabled
+local mobileToggle
+if touchDevice then
+ main.Size = UDim2.new(0.96, 0, 0.88, 0)
+ main.Position = UDim2.new(0.02, 0, 0.06, 0)
+ mobileToggle = make("TextButton", {
+  Name = "MobileToggle", AnchorPoint = Vector2.new(1, 1),
+  Position = UDim2.new(1, -18, 1, -24), Size = UDim2.fromOffset(112, 42),
+  BackgroundColor3 = Color3.fromRGB(12, 12, 12), Text = "CRUX  •  HIDE",
+  TextColor3 = Color3.fromRGB(245, 245, 245), Font = Enum.Font.GothamBold,
+  TextSize = 13, AutoButtonColor = true, ZIndex = 100
+ }, gui)
+ make("UICorner", {CornerRadius = UDim.new(0, 10)}, mobileToggle)
+ make("UIStroke", {Color = Color3.fromRGB(75, 75, 75), Thickness = 1}, mobileToggle)
+ mobileToggle.Activated:Connect(function()
+  main.Visible = not main.Visible
+  mobileToggle.Text = main.Visible and "CRUX  •  HIDE" or "CRUX  •  SHOW"
+ end)
+end
 make("UICorner",{CornerRadius=UDim.new(0,12)},main); make("UIStroke",{Color=Color3.fromRGB(18,18,18),Thickness=1},main)
 local sidebar=make("Frame",{Size=UDim2.new(0,100,1,0),BackgroundColor3=Color3.fromRGB(0,0,0),BorderSizePixel=0},main)
 make("UIStroke",{Color=theme.line,Thickness=1},sidebar)
@@ -100,4 +121,8 @@ local dragging,dragStart,startPos=false,nil,nil
 header.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 then dragging=true; dragStart=i.Position; startPos=main.Position end end)
 UIS.InputChanged:Connect(function(i) if dragging and i.UserInputType==Enum.UserInputType.MouseMovement then local d=i.Position-dragStart; main.Position=UDim2.new(startPos.X.Scale,startPos.X.Offset+d.X,startPos.Y.Scale,startPos.Y.Offset+d.Y) end end)
 UIS.InputEnded:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 then dragging=false end end)
-UIS.InputBegan:Connect(function(i,gp) if not gp and i.KeyCode==Enum.KeyCode.RightShift then main.Visible=not main.Visible end end)
+UIS.InputBegan:Connect(function(i,gp)
+ if not touchDevice and not gp and i.KeyCode == Enum.KeyCode.RightShift then
+  main.Visible = not main.Visible
+ end
+end)
