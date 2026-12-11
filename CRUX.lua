@@ -1,4 +1,4 @@
--- CRUX Integrated Script (UI + Toggleable Aimbot + Silent Aim + Fastshot + Ragebot)
+-- CRUX Integrated Script (Resizable UI + Mobile Toggle Position + Toggleable Aimbot/SilentAim/Fastshot/Ragebot/Cosmetics)
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -8,6 +8,7 @@ local UserInputService = game:GetService("UserInputService")
 local CollectionService = game:GetService("CollectionService")
 local TweenService = game:GetService("TweenService")
 local VirtualInputManager = game:GetService("VirtualInputManager")
+local HttpService = game:GetService("HttpService")
 
 local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
 local playerGui = LocalPlayer:WaitForChild("PlayerGui")
@@ -19,6 +20,9 @@ if type(env.CRUX_Cleanup) == "function" then
 end
 if type(env.AxonicRivalsCleanup) == "function" then
 	pcall(env.AxonicRivalsCleanup)
+end
+if type(env.RivalsCosmeticsCleanup) == "function" then
+	pcall(env.RivalsCosmeticsCleanup)
 end
 
 local old = playerGui:FindFirstChild("CRUX")
@@ -57,35 +61,14 @@ local Config = {
 	},
 	Ragebot = {
 		Enabled = false,
-		Mode = "Teleport",
-		TargetMode = "Closest",
-		AutoSwitch = true,
-		Hyper = false,
-		UseManipulation = false,
-		AutoSwapSecondary = true,
-		AutoReloadPrimary = true,
-		PrimarySlot = 1,
-		SecondarySlot = 2,
-		ShootDelay = 0,
-		AcSpd = 0.05,
-		TeleportDelay = 0.04,
-		StrafeSpeed = 5,
-		OrbitDist = 3,
-		OrbitHeight = 2,
-		UndergroundDepth = 6,
-		RandomMovement = false,
-		RandomOffsetRange = 3,
-		RandomHeightRange = 2,
-		RandomRefresh = 0.08,
-		AntiAim = false,
-		DirBack = true,
-		DirFront = false,
-		DirLeft = true,
-		DirRight = true,
-		DirUp = false,
-		DirDown = false,
-		VoidHideTime = 0.1,
-		VoidShootTime = 0.05,
+		Fov = 180,
+		Smooth = 1,
+		TeamCheck = true,
+		AboveHeight = 6,
+		AboveBackOffset = 1.5,
+		TriggerDelay = 0.1,
+		MaxDistance = 1000,
+		TargetPriority = "Closest to crosshair",
 	},
 	FOV = {
 		Show = true,
@@ -98,7 +81,14 @@ local Config = {
 		Speed = 1,
 	},
 	Cosmetics = {
-		UnlockAllPreview = false,
+		UnlockAll = false,
+	},
+	UI = {
+		Width = 820,
+		Height = 700,
+		MinWidth = 480,
+		MinHeight = 360,
+		MobileButtonPos = "BottomRight", -- "BottomRight" | "BottomLeft" | "TopRight" | "TopLeft" | "Hidden"
 	},
 }
 
@@ -122,7 +112,7 @@ local function safeRequire(instance)
 end
 
 -- ============================================================================
--- SHARED GAME HELPERS (Rivals / General)
+-- SHARED GAME HELPERS
 -- ============================================================================
 local FighterController = nil
 local DuelController = nil
@@ -257,7 +247,6 @@ end
 -- 1. AIMBOT MODULE (Toggleable ON/OFF)
 -- ============================================================================
 local AimbotState = {
-	LastAcquiredAt = 0,
 	LockedPlayer = nil,
 }
 
@@ -275,7 +264,6 @@ local function findAimbotTarget()
 	local bestPlayer = nil
 	local bestMetric = math.huge
 
-	-- Keep sticky target if valid
 	if Config.Aimbot.Type == "Sticky" and AimbotState.LockedPlayer then
 		local lpChar = AimbotState.LockedPlayer.Character
 		if isEnemyPlayer(AimbotState.LockedPlayer) and isAliveCharacter(lpChar) then
@@ -334,20 +322,15 @@ local function findAimbotTarget()
 end
 
 -- ============================================================================
--- 2. SILENT AIM MODULE (From 에임봇.txt / Silent-Aim-(open-source).txt)
+-- 2. SILENT AIM MODULE (Toggleable ON/OFF)
 -- ============================================================================
 local SA_State = {
 	Cached = {},
 	LastCache = 0,
 	LastTarget = nil,
 	LastPart = nil,
-	LastScan = 0,
 	TickAcc = 0,
 	EspAcc = 0,
-	CurrentTargetPlayer = nil,
-	CurrentTargetPart = nil,
-	CurrentTargetLostAt = 0,
-	LockGrace = 0.18,
 }
 
 local SA_SmartParts = {
@@ -558,7 +541,6 @@ local function SA_AcquireTarget(forceFresh)
 		return nil, nil
 	end
 
-	local now = os.clock()
 	if not forceFresh and SA_State.LastPart and SA_State.LastPart.Parent and Config.SilentAim.StickyTarget then
 		local screenDistance, worldDistance = SA_GetPartMetrics(SA_State.LastPart)
 		if screenDistance and worldDistance <= Config.SilentAim.MaxHitDistance and screenDistance <= Config.SilentAim.FOV * 1.2 then
@@ -582,7 +564,6 @@ local function SA_AcquireTarget(forceFresh)
 	return pos, part
 end
 
--- Hook Gun.StartShooting (from 에임봇.txt)
 local OriginalGunStartShooting = GunModule and GunModule.StartShooting
 if GunModule and type(OriginalGunStartShooting) == "function" and Utility then
 	local ShotOffset = Utility:EncodeCFrame(CFrame.new(0.43, 0.25, 0.42))
@@ -642,7 +623,6 @@ if GunModule and type(OriginalGunStartShooting) == "function" and Utility then
 	end
 end
 
--- Hook Fighter Remotes (from Silent-Aim-(open-source).txt)
 local function SA_Encode(cf)
 	local rx, ry, rz = cf:ToOrientation()
 	return {
@@ -738,7 +718,7 @@ pcall(function()
 end)
 
 -- ============================================================================
--- 3. FASTSHOT MODULE (From fastshot.txt, Toggleable ON/OFF)
+-- 3. FASTSHOT MODULE (Toggleable ON/OFF)
 -- ============================================================================
 local FastshotBackups = {}
 
@@ -810,693 +790,628 @@ local function setFastshot(enabled)
 end
 
 -- ============================================================================
--- 4. RAGEBOT MODULE (From Ragebot.txt, Toggleable ON/OFF)
+-- 4. RAGEBOT MODULE (From 레이지.txt, Toggleable ON/OFF)
 -- ============================================================================
-local _s = {
-	rbActive = false,
-	rbTarget = nil,
-	rbConn = nil,
-	rbACThread = nil,
-	rbVoidHbConn = nil,
-	rbVoidThread = nil,
-	rbVoidTargetCF = nil,
-	rbNextTeleportAt = 0,
-	rbAmmoActionAt = 0,
-	rbRandPos = nil,
-	rbRandT = 0,
-	rbLastFakePos = nil,
-	csyncCF = nil,
-	csyncLV = nil,
-	csyncAV = nil,
-	csyncLocalCF = nil,
-	csyncLocalLV = nil,
-	csyncLocalAV = nil,
-	csyncConn = nil,
-	csyncWarmRoot = nil,
-	csyncWarmFrames = 0,
-	csyncReadyAt = 0,
-	csyncIdleT = 0,
-	noclipConn = nil,
-}
+local RB_Target = nil
+local RB_TriggerSince = nil
+local RB_LastTpPos = nil
+local RB_StuckCount = 0
+local RB_NotifiedStuck = false
+local RB_ReportedNoFire = false
 
-local _rbGen = 0
-local _rbDuelMod = nil
-local _rbInMatchT = 0
-local _rbInMatch = false
-local _rbDSTgt = nil
-local _rbTgtT = 0
-local _TAU = math.pi * 2
-local _RND_LO, _RND_HI, _RND_DLO, _RND_DHI = -2147483646, 2147483646, -1147483646, 1147483646
-
-local _slotKey = {
-	[1] = Enum.KeyCode.One,
-	[2] = Enum.KeyCode.Two,
-	[3] = Enum.KeyCode.Three,
-	[4] = Enum.KeyCode.Four,
-}
-
-local function RB_IsUnloaded()
-	return not LocalPlayer or not LocalPlayer.Parent
+local function RB_RootOf(char)
+	if not char then return nil end
+	local r = char:FindFirstChild("HumanoidRootPart")
+		or char.PrimaryPart
+		or char:FindFirstChild("UpperTorso")
+		or char:FindFirstChild("Torso")
+	if r and r:IsA("BasePart") then return r end
+	return nil
 end
 
-local function RB_PressKey(kc)
+local function RB_Alive(char)
+	local h = char and char:FindFirstChildOfClass("Humanoid")
+	if h then return h.Health > 0 end
+	return RB_RootOf(char) ~= nil
+end
+
+local function RB_ValidEnemy(plr)
+	if not plr or plr == LocalPlayer or not plr.Character or not RB_Alive(plr.Character) then
+		return false
+	end
+	if Config.Ragebot.TeamCheck then
+		if plr.Team ~= nil and LocalPlayer.Team ~= nil and plr.Team == LocalPlayer.Team then
+			return false
+		end
+		if not isEnemyPlayer(plr) then
+			return false
+		end
+	end
+	return true
+end
+
+local function RB_AngleBetween(a, b)
+	return math.deg(math.acos(math.clamp(a.Unit:Dot(b.Unit), -1, 1)))
+end
+
+local function RB_PriorityKey()
+	if Config.Ragebot.TargetPriority == "Closest distance" then return "dist" end
+	if Config.Ragebot.TargetPriority == "Lowest health" then return "hp" end
+	return "ang"
+end
+
+local function RB_FlatLook(targetRoot)
+	local look = targetRoot.CFrame.LookVector
+	local flat = Vector3.new(look.X, 0, look.Z)
+	if flat.Magnitude < 0.01 then flat = Vector3.new(0, 0, -1) end
+	return flat.Unit
+end
+
+local function RB_AboveCFrame(targetRoot)
+	local pos = targetRoot.Position
+		+ Vector3.new(0, Config.Ragebot.AboveHeight, 0)
+		- RB_FlatLook(targetRoot) * Config.Ragebot.AboveBackOffset
+	return CFrame.lookAt(pos, Vector3.new(targetRoot.Position.X, pos.Y, targetRoot.Position.Z))
+end
+
+local function RB_Click()
+	if mouse1click then
+		mouse1click()
+		return
+	end
+	local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
+	if tool then
+		pcall(function() tool:Activate() end)
+		return
+	end
+	if not RB_ReportedNoFire then
+		RB_ReportedNoFire = true
+		warn("[CRUX Ragebot] No mouse1click and no equipped Tool found.")
+	end
+end
+
+local function RB_TargetValid(plr, myRoot)
+	if not (plr and plr.Parent == Players and RB_ValidEnemy(plr)) then
+		return false
+	end
+	local r = RB_RootOf(plr.Character)
+	return r ~= nil and (r.Position - myRoot.Position).Magnitude <= Config.Ragebot.MaxDistance
+end
+
+local function RB_PickTarget(myRoot)
+	if RB_TargetValid(RB_Target, myRoot) then
+		return RB_Target
+	end
+	RB_Target = nil
+	local cam = Workspace.CurrentCamera
+	local look = cam and cam.CFrame.LookVector
+	local list = {}
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if RB_TargetValid(plr, myRoot) then
+			local r = RB_RootOf(plr.Character)
+			local d = r.Position - myRoot.Position
+			local ang = look and RB_AngleBetween(look, d) or 0
+			if ang <= Config.Ragebot.Fov then
+				local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+				list[#list + 1] = {
+					plr = plr,
+					ang = ang,
+					dist = d.Magnitude,
+					hp = hum and hum.Health or math.huge,
+				}
+			end
+		end
+	end
+
+	if #list == 0 then
+		return nil
+	end
+
+	local key = RB_PriorityKey()
+	local best = list[1]
+	for i = 2, #list do
+		if list[i][key] < best[key] then
+			best = list[i]
+		end
+	end
+	RB_Target = best.plr
+	return RB_Target
+end
+
+local function RB_TriggerStep(cam)
+	local rp = RaycastParams.new()
+	rp.FilterType = Enum.RaycastFilterType.Exclude
+	rp.FilterDescendantsInstances = { LocalPlayer.Character }
+	rp.IgnoreWater = true
+
+	local res = Workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * Config.Ragebot.MaxDistance, rp)
+	local onEnemy = false
+	if res then
+		local model = res.Instance:FindFirstAncestorOfClass("Model")
+		local plr = model and Players:GetPlayerFromCharacter(model)
+		onEnemy = plr ~= nil and RB_ValidEnemy(plr)
+	end
+
+	if onEnemy then
+		RB_TriggerSince = RB_TriggerSince or os.clock()
+		if os.clock() - RB_TriggerSince >= Config.Ragebot.TriggerDelay then
+			RB_TriggerSince = os.clock()
+			RB_Click()
+		end
+	else
+		RB_TriggerSince = nil
+	end
+end
+
+local function resetRagebotState()
+	RB_Target = nil
+	RB_TriggerSince = nil
+	RB_LastTpPos = nil
+	RB_StuckCount = 0
+	RB_NotifiedStuck = false
+end
+
+local function setRagebot(enabled)
+	Config.Ragebot.Enabled = enabled
+	if not enabled then
+		resetRagebotState()
+	end
+end
+
+trackConn(RunService.Heartbeat:Connect(function()
+	if not Config.Ragebot.Enabled then
+		if RB_Target or RB_LastTpPos then
+			resetRagebotState()
+		end
+		return
+	end
+
+	local myRoot = RB_RootOf(LocalPlayer.Character)
+	if not myRoot then
+		return
+	end
+
+	local target = RB_PickTarget(myRoot)
+	if not target then
+		return
+	end
+
+	if RB_LastTpPos and (myRoot.Position - RB_LastTpPos).Magnitude > 8 then
+		RB_StuckCount += 1
+	else
+		RB_StuckCount = 0
+	end
+	if RB_StuckCount >= 15 and not RB_NotifiedStuck then
+		RB_NotifiedStuck = true
+		warn("[CRUX Ragebot] Position correction detected after teleport.")
+	end
+
+	local targetRoot = RB_RootOf(target.Character)
+	if not targetRoot then
+		return
+	end
+
+	local newCF = RB_AboveCFrame(targetRoot)
+	myRoot.CFrame = myRoot.CFrame:Lerp(newCF, math.clamp(Config.Ragebot.Smooth, 0.05, 1))
+	myRoot.AssemblyLinearVelocity = Vector3.zero
+	RB_LastTpPos = newCF.Position
+end))
+
+RunService:BindToRenderStep("crux_ragebot_aim", Enum.RenderPriority.Last.Value, function()
+	if not Config.Ragebot.Enabled then
+		return
+	end
+	local cam = Workspace.CurrentCamera
+	local myRoot = RB_RootOf(LocalPlayer.Character)
+	local target = RB_Target
+	if not (cam and myRoot and target and RB_TargetValid(target, myRoot)) then
+		return
+	end
+
+	local head = target.Character:FindFirstChild("Head") or RB_RootOf(target.Character)
+	if head then
+		cam.CFrame = CFrame.lookAt(cam.CFrame.Position, head.Position)
+		RB_TriggerStep(cam)
+	end
+end)
+
+-- ============================================================================
+-- 5. COSMETICS UNLOCKER MODULE (Toggleable ON/OFF)
+-- ============================================================================
+local Cos_State = {
+	Active = false,
+	HookInstalled = false,
+	Added = {},
+	Saved = {},
+	Swaps = {},
+	Swapping = {},
+	ModuleCache = {},
+	ModelCache = {},
+	Pdc = nil,
+	Lib = nil,
+	Replicated = nil,
+	VmClass = nil,
+	ViewModels = nil,
+	Classes = nil,
+	EquipRemote = nil,
+	OldGet = nil,
+	OldVmGet = nil,
+	Folder = "Cryptic Hub",
+	File = "Cryptic Hub/Rivals Cosmetics.json",
+	Slots = { Skin = true, Wrap = true, Charm = true, Finisher = true },
+	Scripted = { Wrap = true, Charm = true },
+}
+
+local function Cos_WaitFor(getter, timeoutSec)
+	local deadline = os.clock() + (timeoutSec or 15)
+	while os.clock() < deadline do
+		local ok, value = pcall(getter)
+		if ok and value then
+			return value
+		end
+		task.wait(0.25)
+	end
+	return nil
+end
+
+local function Cos_GetData(key)
+	if not Cos_State.Pdc or not Cos_State.Pdc.CurrentData or not Cos_State.Pdc.CurrentData.Get then
+		return nil
+	end
+	local ok, v = pcall(Cos_State.Pdc.CurrentData.Get, Cos_State.Pdc.CurrentData, key)
+	return ok and v or nil
+end
+
+local function Cos_Flush()
+	if not writefile or not isfolder or not makefolder then
+		return
+	end
 	pcall(function()
-		VirtualInputManager:SendKeyEvent(true, kc, false, game)
-		task.wait(0.03)
-		VirtualInputManager:SendKeyEvent(false, kc, false, game)
+		if not isfolder(Cos_State.Folder) then
+			makefolder(Cos_State.Folder)
+		end
+		writefile(Cos_State.File, HttpService:JSONEncode(Cos_State.Saved))
 	end)
 end
 
-local function RB_GetFighter()
-	if not FighterController then
-		return nil
-	end
-	if FighterController.LocalFighter then
-		return FighterController.LocalFighter
-	end
-	if FighterController.GetFighter then
-		local ok, f = pcall(FighterController.GetFighter, FighterController, LocalPlayer)
-		if ok then
-			return f
+local function Cos_FindWeapon(weapon)
+	local list = Cos_GetData("WeaponInventory")
+	if not list then return nil end
+	for _, w in pairs(list) do
+		if w.Name == weapon then
+			return w
 		end
 	end
 	return nil
 end
 
-local function RB_GetBestTarget()
-	local lc = LocalPlayer.Character
-	local lhrp = lc and lc:FindFirstChild("HumanoidRootPart")
-	if not lhrp then
-		return nil
-	end
-	local lpos = lhrp.Position
-	local best, bestV = nil, math.huge
-	local useHP = Config.Ragebot.TargetMode == "Lowest Health"
-
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr == LocalPlayer or not isEnemyPlayer(plr) or isDangerousWeapon(plr) then
-			continue
-		end
-		local c = plr.Character
-		if not isAliveCharacter(c) then
-			continue
-		end
-		local hrp = c:FindFirstChild("HumanoidRootPart")
-		local hum = getHumanoid(c)
-		if not hrp or not hum or hum.Health <= 0 then
-			continue
-		end
-		local val = useHP and hum.Health or (hrp.Position - lpos).Magnitude
-		if val < bestV then
-			bestV = val
-			best = plr
-		end
-	end
-	return best
+local function Cos_ForeignFighter(object)
+	if type(object) ~= "table" then return false end
+	local item = rawget(object, "ClientItem") or object
+	local fighter = type(item) == "table" and rawget(item, "ClientFighter")
+	if type(fighter) ~= "table" then return false end
+	local owner = rawget(fighter, "Player")
+	return owner ~= nil and owner ~= LocalPlayer
 end
 
-local function RB_HasValidTarget()
-	return _s.rbTarget ~= nil and _s.rbTarget.Parent ~= nil and isAliveCharacter(_s.rbTarget.Character)
+local function Cos_ForeignArgs(...)
+	for i = 1, math.min(select("#", ...), 3) do
+		if Cos_ForeignFighter((select(i, ...))) then
+			return true
+		end
+	end
+	return false
 end
 
-local function RB_ShouldShoot()
-	return RB_HasValidTarget() and not isDangerousWeapon(_s.rbTarget)
+local function Cos_BaseOf(name)
+	local cosmetic = Cos_State.Lib and Cos_State.Lib.Cosmetics and Cos_State.Lib.Cosmetics[name]
+	if cosmetic and cosmetic.Type == "Skin" and cosmetic.ItemName then
+		return cosmetic.ItemName
+	end
+	return name
 end
 
-local function RB_StopAutoClick()
-	_s.rbACThread = nil
+local function Cos_ModuleOf(name)
+	if not Cos_State.Classes then return nil end
+	local cached = Cos_State.ModuleCache[name]
+	if cached == nil then
+		local found = Cos_State.Classes:FindFirstChild(name, true)
+		cached = found and found:IsA("ModuleScript") and found or false
+		Cos_State.ModuleCache[name] = cached
+	end
+	return cached or nil
 end
 
-local function RB_HandleAmmo()
-	local fighter = RB_GetFighter()
-	local item = fighter and fighter.EquippedItem
-	if not fighter or not item or not item.Get or not fighter.Get then
-		return false
+local function Cos_HasModel(name)
+	if not Cos_State.ViewModels then return false end
+	local cached = Cos_State.ModelCache[name]
+	if cached == nil then
+		cached = Cos_State.ViewModels:FindFirstChild(name, true) ~= nil
+		Cos_State.ModelCache[name] = cached
 	end
-	local ammo = item:Get("Ammo") or 0
-	local slot = item:Get("Slot") or 1
-	if fighter:Get("Reloading") then
-		return true
+	return cached
+end
+
+local function Cos_SkinClassFor(weapon, skin)
+	local defaultModule = Cos_ModuleOf(weapon)
+	local skinModule = skin and Cos_ModuleOf(skin.Name)
+	if not (defaultModule and skinModule and Cos_HasModel(skin.Name)) then return nil end
+	if skinModule.Parent ~= defaultModule.Parent and skinModule.Parent ~= defaultModule then return nil end
+	local loaded, skinClass = pcall(require, skinModule)
+	if loaded and type(skinClass) == "table" and type(skinClass.new) == "function" then
+		return skinClass
 	end
-	if ammo > 0 then
-		return false
+	return nil
+end
+
+local function Cos_WantedSkin(weapon)
+	local picks = Cos_State.Saved[weapon]
+	local skin = picks and picks.Skin
+	if not skin then return false end
+	if Cos_SkinClassFor(weapon, skin) or (not Cos_ModuleOf(skin.Name) and Cos_HasModel(skin.Name)) then
+		return skin.Name
 	end
-	local now = tick()
-	if now < _s.rbAmmoActionAt then
-		return true
-	end
-	local ps = Config.Ragebot.PrimarySlot or 1
-	local ss = Config.Ragebot.SecondarySlot or 2
-	if slot == ps and Config.Ragebot.AutoSwapSecondary then
-		_s.rbAmmoActionAt = now + 0.45
-		RB_PressKey(_slotKey[ss] or Enum.KeyCode.Two)
-		return true
-	end
-	if slot == ss and Config.Ragebot.AutoReloadPrimary then
-		_s.rbAmmoActionAt = now + 0.6
-		RB_PressKey(_slotKey[ps] or Enum.KeyCode.One)
-		task.delay(0.18, function()
-			if not _s.rbActive or RB_IsUnloaded() then
-				return
+	return false
+end
+
+local function Cos_InstallSwap(weapon)
+	if Cos_State.Swaps[weapon] then return end
+	local defaultModule = Cos_ModuleOf(weapon)
+	if not defaultModule then return end
+	local ok, class = pcall(require, defaultModule)
+	if not ok or type(class) ~= "table" or type(class.new) ~= "function" then return end
+	local origNew = class.new
+	Cos_State.Swaps[weapon] = { class = class, origNew = origNew, own = rawget(class, "new") ~= nil }
+	class.new = function(...)
+		local thread = coroutine.running()
+		local mine = Cos_State.Active and not Cos_State.Swapping[thread] and not Cos_ForeignArgs(...)
+		local picks = mine and Cos_State.Saved[weapon]
+		local skin = picks and picks.Skin
+		local skinClass = skin and Cos_SkinClassFor(weapon, skin)
+		if skinClass then
+			Cos_State.Swapping[thread] = { weapon = weapon, skin = skin.Name }
+			local built, object = pcall(skinClass.new, ...)
+			Cos_State.Swapping[thread] = nil
+			if built then
+				if type(object) == "table" then
+					rawset(object, "_rivalsSkin", skin.Name)
+				end
+				return object
 			end
-			local f2 = RB_GetFighter()
-			local i2 = f2 and f2.EquippedItem
-			if not f2 or not i2 then
-				return
-			end
-			if (i2:Get("Slot") or 1) == ps and (i2:Get("Ammo") or 0) <= 0 and not f2:Get("Reloading") then
-				RB_PressKey(Enum.KeyCode.R)
-			end
-		end)
-		return true
+		end
+		local object = origNew(...)
+		if mine and type(object) == "table" then
+			rawset(object, "_rivalsSkin", not skinClass and Cos_WantedSkin(weapon))
+		end
+		return object
 	end
-	if slot == ps and Config.Ragebot.AutoReloadPrimary then
-		_s.rbAmmoActionAt = now + 0.5
-		RB_PressKey(Enum.KeyCode.R)
-		return true
+end
+
+local function Cos_RebuildHeld(weapon)
+	if not Cos_State.Active or not getgc then return end
+	local wanted = Cos_WantedSkin(weapon)
+	for _, obj in ipairs(getgc(true)) do
+		if type(obj) == "table" and type(rawget(obj, "Data")) == "table" and rawget(obj, "Model") and not rawget(obj, "_destroyed") then
+			local item = rawget(obj, "ClientItem")
+			if type(item) == "table" and rawget(item, "ViewModel") == obj and Cos_BaseOf(obj.Data.Name) == weapon and not Cos_ForeignFighter(obj)
+				and (rawget(obj, "_rivalsSkin") or false) ~= wanted then
+				local swap = Cos_State.Swaps[weapon]
+				local class = swap and swap.class or getmetatable(obj)
+				local serial = rawget(obj, "_serial")
+				if type(class) == "table" and type(class.new) == "function" and serial then
+					pcall(function()
+						if setthreadidentity then setthreadidentity(2) end
+						local fresh = class.new(serial, item)
+						if type(fresh) == "table" then
+							if rawget(fresh, "_rivalsSkin") == nil then
+								rawset(fresh, "_rivalsSkin", wanted)
+							end
+							item.ViewModel = fresh
+							pcall(obj.Destroy, obj)
+						end
+					end)
+				end
+			end
+		end
 	end
+end
+
+local function Cos_RefreshHeld(weapon, slot)
+	if (slot ~= "Wrap" and slot ~= "Charm") or not getgc then return end
+	for _, obj in ipairs(getgc(true)) do
+		if type(obj) == "table" and type(rawget(obj, "Data")) == "table" and rawget(obj, "ClientItem") and rawget(obj, "Model") and not rawget(obj, "_destroyed") and not Cos_ForeignFighter(obj) and Cos_BaseOf(obj.Data.Name) == weapon then
+			local entry = Cos_State.Saved[weapon] and Cos_State.Saved[weapon][slot]
+			obj.Data[slot] = entry
+			local signal = obj._value_changed_events and obj._value_changed_events[slot]
+			if signal then
+				pcall(signal.Fire, signal, entry)
+			end
+			if slot == "Wrap" and obj._UpdateWrap then
+				pcall(obj._UpdateWrap, obj)
+			end
+		end
+	end
+end
+
+local function Cos_Equip(weapon, slot, name, extra)
+	local w = Cos_FindWeapon(weapon)
+	if not w then return false end
+	local entry
+	if name then
+		entry = { Name = name, Inverted = slot == "Wrap" and extra and extra.IsInverted or nil }
+	end
+	w[slot] = entry
+	Cos_State.Saved[weapon] = Cos_State.Saved[weapon] or {}
+	Cos_State.Saved[weapon][slot] = entry
+	if slot == "Skin" then
+		Cos_InstallSwap(weapon)
+		task.spawn(Cos_RebuildHeld, weapon)
+	end
+	Cos_Flush()
+	Cos_RefreshHeld(weapon, slot)
 	return true
 end
 
-local function RB_DoFire(thead)
-	Camera = Workspace.CurrentCamera or Camera
-	local f = RB_GetFighter()
-	local i = f and f.EquippedItem
-	if i and i.UseItem then
-		pcall(function() i:UseItem() end)
-	elseif f and f.UseItem then
-		pcall(function() f:UseItem() end)
+local function Cos_InitModules()
+	if Cos_State.Lib and Cos_State.Replicated and Cos_State.VmClass and Cos_State.Pdc then
+		return true
 	end
+	local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
+	if not scripts then return false end
+
+	Cos_State.Lib = Cos_State.Lib or Cos_WaitFor(function() return require(ReplicatedStorage.Modules.CosmeticLibrary) end, 10)
+	Cos_State.Replicated = Cos_State.Replicated or Cos_WaitFor(function() return require(ReplicatedStorage.Modules.ReplicatedClass) end, 10)
+	Cos_State.VmClass = Cos_State.VmClass or Cos_WaitFor(function() return require(scripts.Modules.ClientReplicatedClasses.ClientFighter.ClientItem.ClientViewModel) end, 10)
+	Cos_State.Pdc = Cos_State.Pdc or Cos_WaitFor(function() return require(scripts.Controllers.PlayerDataController) end, 10)
+	Cos_State.ViewModels = Cos_State.ViewModels or scripts:FindFirstChild("Assets") and scripts.Assets:FindFirstChild("ViewModels")
+	Cos_State.Classes = Cos_State.Classes or scripts:FindFirstChild("Modules") and scripts.Modules:FindFirstChild("ViewModels")
+	Cos_State.EquipRemote = Cos_State.EquipRemote or (ReplicatedStorage:FindFirstChild("Remotes") and ReplicatedStorage.Remotes:FindFirstChild("Data") and ReplicatedStorage.Remotes.Data:FindFirstChild("EquipCosmetic"))
+
+	return (Cos_State.Lib and Cos_State.Replicated and Cos_State.VmClass and Cos_State.Pdc) ~= nil
 end
 
-local function RB_StartAmmoLoop()
-	if _s.rbACThread then
-		return
+local function Cos_InstallHooksOnce()
+	if Cos_State.HookInstalled then return end
+	if not Cos_State.Replicated or not Cos_State.VmClass then return end
+
+	Cos_State.OldGet = Cos_State.Replicated.Get
+	Cos_State.OldVmGet = rawget(Cos_State.VmClass, "Get")
+
+	Cos_State.Replicated.Get = function(self, key)
+		if Cos_State.Active and Cos_State.Slots[key] and not Cos_ForeignFighter(self) then
+			local data = rawget(self, "Data")
+			local picks = data and Cos_State.Saved[Cos_BaseOf(data.Name)]
+			local entry = picks and picks[key]
+			if entry ~= nil then
+				return entry
+			end
+			if data and data.Name ~= nil and Cos_State.Scripted[key] then
+				return nil
+			end
+		end
+		return Cos_State.OldGet(self, key)
 	end
-	_s.rbACThread = task.spawn(function()
-		while _s.rbActive and Config.Ragebot.Enabled and not RB_IsUnloaded() do
-			if not RB_HandleAmmo() and RB_ShouldShoot() and not Config.Ragebot.Hyper then
-				local tc = _s.rbTarget.Character
-				local thead = tc and (tc:FindFirstChild("Head") or tc:FindFirstChild("HumanoidRootPart"))
-				if thead then
-					if Config.Ragebot.ShootDelay > 0 then
-						task.wait(Config.Ragebot.ShootDelay)
-					end
-					RB_DoFire(thead)
+
+	Cos_State.VmClass.Get = function(self, key)
+		if Cos_State.Active and key == "Name" and not Cos_ForeignFighter(self) then
+			local data = rawget(self, "Data")
+			if data then
+				local weapon = Cos_BaseOf(data.Name)
+				local active = Cos_State.Swapping[coroutine.running()]
+				if active and active.weapon == weapon then
+					return active.skin
+				end
+				local picks = Cos_State.Saved[weapon]
+				local skin = picks and picks.Skin
+				if skin and not Cos_ModuleOf(skin.Name) and Cos_HasModel(skin.Name) and (data.Name == weapon or not Cos_ModuleOf(data.Name)) then
+					return skin.Name
 				end
 			end
-			task.wait(math.max(0.01, Config.Ragebot.AcSpd))
 		end
-		_s.rbACThread = nil
-	end)
-end
-
-local function RB_InMatch()
-	local now = tick()
-	if now - _rbInMatchT < 1 then
-		return _rbInMatch
+		return (Cos_State.OldVmGet or Cos_State.Replicated.Get)(self, key)
 	end
-	_rbInMatchT = now
-	if not _rbDuelMod then
-		local ps = LocalPlayer:FindFirstChild("PlayerScripts")
-		local ct = ps and ps:FindFirstChild("Controllers")
-		local dc = ct and ct:FindFirstChild("DuelController")
-		if dc then
-			local ok, m = pcall(require, dc)
-			if ok and m then
-				_rbDuelMod = m
-			end
-		end
+
+	env.RivalsEquipHandler = function(self, ...)
+		if not Cos_State.Active or self ~= Cos_State.EquipRemote then return false end
+		local weapon, slot, name, extra = ...
+		return Cos_State.Slots[slot]
+			and (name == nil or (Cos_State.Lib and Cos_State.Lib.Cosmetics and Cos_State.Lib.Cosmetics[name]))
+			and Cos_Equip(weapon, slot, name, extra)
+			or false
 	end
-	if _rbDuelMod and _rbDuelMod.GetDuel then
-		local ok, duel = pcall(_rbDuelMod.GetDuel, _rbDuelMod, LocalPlayer)
-		_rbInMatch = ok and duel ~= nil
-	else
-		_rbInMatch = isAliveCharacter(LocalPlayer.Character)
-	end
-	return _rbInMatch
-end
 
-local function _rand(mi, ma, dmi, dma)
-	local r = math.random(mi, ma)
-	while r >= dmi and r <= dma do
-		r = math.random(mi, ma)
-	end
-	return r
-end
-
-local function _fakev()
-	return Vector3.new(
-		_rand(_RND_LO, _RND_HI, _RND_DLO, _RND_DHI),
-		_rand(_RND_LO, _RND_HI, _RND_DLO, _RND_DHI),
-		_rand(_RND_LO, _RND_HI, _RND_DLO, _RND_DHI)
-	)
-end
-
-local function _sliding(h)
-	return h:FindFirstChildOfClass("BodyVelocity") ~= nil
-end
-
-local function EnableNoclip()
-	if _s.noclipConn then
-		return
-	end
-	_s.noclipConn = RunService.Stepped:Connect(function()
-		local lc = LocalPlayer.Character
-		if not lc then
-			return
-		end
-		for _, p in ipairs(lc:GetDescendants()) do
-			if p:IsA("BasePart") then
-				p.CanCollide = false
-			end
-		end
-	end)
-end
-
-local function StopCsync()
-	pcall(function() RunService:UnbindFromRenderStep("sh_csync") end)
-	if _s.csyncConn then
-		_s.csyncConn:Disconnect()
-		_s.csyncConn = nil
-	end
-	_s.csyncCF = nil; _s.csyncLV = nil; _s.csyncAV = nil
-	_s.csyncLocalCF = nil; _s.csyncLocalLV = nil; _s.csyncLocalAV = nil
-	_s.csyncWarmRoot = nil; _s.csyncWarmFrames = 0
-	_s.csyncReadyAt = 0; _s.csyncIdleT = 0
-end
-
-local function StartCsync()
-	StopCsync()
-	_s.csyncReadyAt = tick() + 0.2
-
-	_s.csyncConn = RunService.Heartbeat:Connect(function()
-		if not _s.csyncCF and not _s.rbActive then
-			_s.csyncIdleT += 1
-			if _s.csyncIdleT >= 30 then
-				StopCsync()
-				return
-			end
-		else
-			_s.csyncIdleT = 0
-		end
-
-		local c = LocalPlayer.Character
-		local h = c and c:FindFirstChild("HumanoidRootPart")
-		if not h then
-			return
-		end
-
-		if h ~= _s.csyncWarmRoot then
-			_s.csyncWarmRoot = h
-			_s.csyncWarmFrames = 0
-			_s.csyncReadyAt = tick() + 0.25
-		else
-			_s.csyncWarmFrames += 1
-		end
-
-		_s.csyncLocalCF = h.CFrame
-		_s.csyncLocalLV = h.AssemblyLinearVelocity
-		_s.csyncLocalAV = h.AssemblyAngularVelocity
-
-		local cf = _s.csyncCF
-		if not cf or _s.csyncWarmFrames < 3 or tick() < _s.csyncReadyAt then
-			return
-		end
-
-		if _sliding(h) then
-			local q = cf.Position
-			h.CFrame = CFrame.new(q.X, q.Y, q.Z) * _s.csyncLocalCF.Rotation
-			h.AssemblyAngularVelocity = _s.csyncAV or _fakev()
-		else
-			h.CFrame = cf
-			h.AssemblyLinearVelocity = _s.csyncLV or _fakev()
-			h.AssemblyAngularVelocity = _s.csyncAV or _fakev()
-		end
-	end)
-
-	RunService:BindToRenderStep("sh_csync", Enum.RenderPriority.First.Value, function()
-		local cf = _s.csyncLocalCF
-		if not cf then
-			return
-		end
-		local c = LocalPlayer.Character
-		local h = c and c:FindFirstChild("HumanoidRootPart")
-		if not h then
-			return
-		end
-		h.CFrame = cf
-		h.AssemblyLinearVelocity = _s.csyncLocalLV or Vector3.zero
-		h.AssemblyAngularVelocity = _s.csyncLocalAV or Vector3.zero
-	end)
-end
-
-local _voidSavedCF, _voidSavedLV, _voidSavedAV
-
-local function DisableVoidCsync()
-	if _s.rbVoidHbConn then
-		_s.rbVoidHbConn:Disconnect()
-		_s.rbVoidHbConn = nil
-	end
-	pcall(function() RunService:UnbindFromRenderStep("sh_rbvoid") end)
-	_s.rbVoidTargetCF = nil
-	_s.rbVoidThread = nil
-	_voidSavedCF = nil; _voidSavedLV = nil; _voidSavedAV = nil
-end
-
-local function EnableVoidCsync()
-	if _s.rbVoidHbConn then
-		return
-	end
-	_s.rbVoidHbConn = RunService.Heartbeat:Connect(function()
+	if hookmetamethod and newcclosure and checkcaller and getnamecallmethod and not env.RivalsNamecallOriginal then
 		pcall(function()
-			local lc = LocalPlayer.Character
-			local h = lc and lc:FindFirstChild("HumanoidRootPart")
-			if not h then
-				return
-			end
-			_voidSavedCF = h.CFrame
-			_voidSavedLV = h.AssemblyLinearVelocity
-			_voidSavedAV = h.AssemblyAngularVelocity
-			local tcf = _s.rbVoidTargetCF
-			if tcf then
-				h.CFrame = tcf
-				h.AssemblyLinearVelocity = Vector3.zero
-				h.AssemblyAngularVelocity = Vector3.zero
-			elseif _sliding(h) then
-				local p = _voidSavedCF.Position
-				h.CFrame = CFrame.new(p.X + _fakev().X, p.Y + _fakev().Y, p.Z + _fakev().Z) * _voidSavedCF.Rotation
-				h.AssemblyAngularVelocity = _fakev()
-			else
-				h.CFrame = CFrame.new(_fakev()) * CFrame.Angles(math.pi, math.pi, math.pi)
-				h.AssemblyLinearVelocity = _fakev()
-				h.AssemblyAngularVelocity = _fakev()
-			end
+			env.RivalsNamecallOriginal = hookmetamethod(game, "__namecall", newcclosure(function(self, ...)
+				local handler = env.RivalsEquipHandler
+				if handler and not checkcaller() and getnamecallmethod() == "FireServer" and handler(self, ...) then
+					return
+				end
+				return env.RivalsNamecallOriginal(self, ...)
+			end))
 		end)
-	end)
-	RunService:BindToRenderStep("sh_rbvoid", Enum.RenderPriority.First.Value, function()
-		if not _voidSavedCF then
-			return
-		end
-		pcall(function()
-			local lc = LocalPlayer.Character
-			local h = lc and lc:FindFirstChild("HumanoidRootPart")
-			if not h then
-				return
-			end
-			h.CFrame = _voidSavedCF
-			h.AssemblyLinearVelocity = _voidSavedLV
-			h.AssemblyAngularVelocity = _voidSavedAV
-		end)
-	end)
+	end
+
+	Cos_State.HookInstalled = true
 end
 
-local function RB_StartVoidLoop(myGen)
-	if _s.rbVoidThread then
-		return
-	end
-	EnableVoidCsync()
-	_s.rbVoidThread = task.spawn(function()
-		local rb = Config.Ragebot
-		while _s.rbActive and rb.Enabled and _rbGen == myGen and not RB_IsUnloaded() do
-			if not RB_HasValidTarget() then
-				_s.rbVoidTargetCF = nil
-				task.wait(0.05)
-				continue
-			end
-			_s.rbVoidTargetCF = nil
-			if rb.VoidHideTime > 0 then
-				task.wait(rb.VoidHideTime)
-			end
-			if not _s.rbActive or not rb.Enabled or _rbGen ~= myGen then
-				break
-			end
-			local tgt = _s.rbTarget
-			if tgt and isAliveCharacter(tgt.Character) then
-				local tc = tgt.Character
-				local tr = tc and tc:FindFirstChild("HumanoidRootPart")
-				local thead = tc and (tc:FindFirstChild("Head") or tr)
-				if tr and thead then
-					local shootCF = CFrame.new(thead.Position)
-					_s.rbVoidTargetCF = shootCF
-					_s.csyncCF = shootCF
-					if rb.VoidShootTime > 0 then
-						task.wait(rb.VoidShootTime)
-					end
-					if not isDangerousWeapon(tgt) and RB_HasValidTarget() then
-						RB_DoFire(thead)
-					end
-					_s.csyncCF = nil
-				end
-			end
-		end
-		_s.rbVoidThread = nil
-		if _rbGen == myGen then
-			DisableVoidCsync()
-		end
-	end)
-end
-
-local function RB_UGPos(thead, tr)
-	local d = math.clamp(Config.Ragebot.UndergroundDepth or 6, 3, 8)
-	local r = math.clamp(Config.Ragebot.OrbitDist or 3, 1.25, 4)
-	return thead.Position - tr.CFrame.LookVector * r + Vector3.new(0, -d, 0)
-end
-
-local function RB_GetDirs(tr)
-	local t = {}
-	local lv = tr.CFrame.LookVector
-	local rv = tr.CFrame.RightVector
-	if Config.Ragebot.DirBack then t[#t + 1] = -lv end
-	if Config.Ragebot.DirFront then t[#t + 1] = lv end
-	if Config.Ragebot.DirLeft then t[#t + 1] = -rv end
-	if Config.Ragebot.DirRight then t[#t + 1] = rv end
-	if #t == 0 then
-		t[1] = -lv; t[2] = rv; t[3] = -rv
-	end
-	return t
-end
-
-local function RB_PickOffset(tr, thead)
-	local ds = RB_GetDirs(tr)
-	local d = ds[math.random(1, #ds)]
-	local r = math.clamp(Config.Ragebot.OrbitDist or 3, 1.25, 5)
-	local h = math.clamp(Config.Ragebot.OrbitHeight or 2, -2, 6)
-	local pos = thead.Position + d * r + Vector3.new(0, h, 0)
-	if Config.Ragebot.DirUp and math.random() < 0.2 then
-		pos += Vector3.new(0, math.max(1, h), 0)
-	elseif Config.Ragebot.DirDown and math.random() < 0.15 then
-		pos += Vector3.new(0, -math.clamp(Config.Ragebot.UndergroundDepth or 2, 1, 3), 0)
-	end
-	return pos
-end
-
-local function RB_SetCsync(cf, pos, dt)
-	local old = _s.rbLastFakePos
-	_s.csyncCF = cf
-	_s.csyncLV = (old and dt > 0) and (pos - old) / dt or Vector3.zero
-	_s.csyncAV = Vector3.zero
-	_s.rbLastFakePos = pos
-end
-
-local function StopRageBot()
-	Config.Ragebot.Enabled = false
-	_rbGen += 1
-	_s.rbActive = false
-	if _s.rbConn then
-		_s.rbConn:Disconnect()
-		_s.rbConn = nil
-	end
-	RB_StopAutoClick()
-	_s.rbTarget = nil; _s.rbNextTeleportAt = 0; _s.rbAmmoActionAt = 0
-	_s.rbRandPos = nil; _s.rbRandT = 0; _s.rbLastFakePos = nil
-	_rbDSTgt = nil; _rbInMatchT = 0; _rbInMatch = false
-	_s.csyncCF = nil; _s.csyncLV = nil; _s.csyncAV = nil
-	StopCsync()
-	DisableVoidCsync()
-	if _s.noclipConn then
-		_s.noclipConn:Disconnect()
-		_s.noclipConn = nil
-	end
-	local lc = LocalPlayer.Character
-	if lc then
-		for _, p in ipairs(lc:GetDescendants()) do
-			if p:IsA("BasePart") then
-				p.CanCollide = true
-			end
-		end
-	end
-end
-
-local function StartRageBot()
-	if not Config.Ragebot.Enabled then
-		StopRageBot()
-		return
-	end
-	_rbGen += 1
-	local myGen = _rbGen
-	_s.rbActive = false
-	if _s.rbConn then
-		_s.rbConn:Disconnect()
-		_s.rbConn = nil
-	end
-	DisableVoidCsync()
-	RB_StopAutoClick()
-
-	task.spawn(function()
-		task.wait(0.05)
-		if myGen ~= _rbGen or not Config.Ragebot.Enabled then
-			return
-		end
-
-		_s.rbActive = true; _s.rbTarget = nil; _s.rbNextTeleportAt = 0
-		_s.rbAmmoActionAt = 0; _s.rbRandPos = nil; _s.rbRandT = 0
-		_s.rbLastFakePos = nil
-		_rbDSTgt = nil; _rbInMatchT = 0; _rbInMatch = false; _rbTgtT = 0
-
-		RB_StartAmmoLoop()
-		EnableNoclip()
-
-		local rb = Config.Ragebot
-		if rb.Mode == "Void" then
-			RB_StartVoidLoop(myGen)
-		else
-			StartCsync()
-		end
-
-		local aaPhase = 0
-		local orbitAngle = math.random() * _TAU
-
-		_s.rbConn = RunService.Stepped:Connect(function(_, dt)
-			if not _s.rbActive or not rb.Enabled or _rbGen ~= myGen or RB_IsUnloaded() then
-				if _s.rbConn then
-					_s.rbConn:Disconnect()
-					_s.rbConn = nil
-				end
-				RB_StopAutoClick()
-				return
-			end
-
-			local lc = LocalPlayer.Character
-			local lhrp = lc and lc:FindFirstChild("HumanoidRootPart")
-			if not lhrp then
-				return
-			end
-
-			if not RB_InMatch() then
-				_s.csyncCF = nil; _s.csyncLV = nil; _s.csyncAV = nil
-				_s.rbLastFakePos = nil
-				return
-			end
-
-			local now = tick()
-			local tgt = _s.rbTarget
-			if tgt and not isAliveCharacter(tgt.Character) then
-				_s.rbTarget = nil
-				tgt = nil
-			end
-
-			if now - _rbTgtT >= 0.1 and (rb.AutoSwitch or not tgt) then
-				_rbTgtT = now
-				local t = RB_GetBestTarget()
-				if t then
-					_s.rbTarget = t
-					tgt = t
-					_rbDSTgt = t
-				end
-			end
-
-			if not tgt then
-				_rbDSTgt = nil
-				_s.csyncCF = nil; _s.csyncLV = nil; _s.csyncAV = nil
-				_s.rbLastFakePos = nil
-				return
-			end
-
-			local tc = tgt.Character
-			local tr = tc and tc:FindFirstChild("HumanoidRootPart")
-			local thead = tc and (tc:FindFirstChild("Head") or tr)
-			if not tc or not tr or not thead then
-				_s.rbTarget = nil
-				return
-			end
-
-			local mode = rb.Mode
-			if mode == "Void" then
-				return
-			end
-
-			local isUG = mode == "Underground"
-			local h = math.clamp(rb.OrbitHeight or 2, -2, 6)
-			local r = math.clamp(rb.OrbitDist or 3, 1.25, 5)
-			local targetPos
-
-			if isUG then
-				targetPos = RB_UGPos(thead, tr)
-			elseif mode == "Teleport" then
-				if rb.RandomMovement then
-					if not _s.rbRandPos or (now - _s.rbRandT) >= (rb.RandomRefresh or 0.08) then
-						_s.rbRandT = now
-						local hr = math.clamp(rb.RandomOffsetRange or 3, 1, 6)
-						local hh = math.clamp(rb.RandomHeightRange or 2, 0, 4)
-						local ang = math.random() * _TAU
-						_s.rbRandPos = RB_PickOffset(tr, thead)
-							+ Vector3.new(math.cos(ang), 0, math.sin(ang)) * (math.random() * hr * 0.35)
-							+ Vector3.new(0, (math.random() * 2 - 1) * hh * 0.35, 0)
-					end
-					targetPos = _s.rbRandPos
-				else
-					targetPos = RB_PickOffset(tr, thead)
-				end
-			elseif mode == "Orbit" then
-				orbitAngle += dt * math.max(1, (rb.StrafeSpeed or 5) * 1.5)
-				targetPos = thead.Position + Vector3.new(math.cos(orbitAngle) * r, h, math.sin(orbitAngle) * r)
-			else
-				targetPos = RB_UGPos(thead, tr)
-			end
-
-			local faceCF = CFrame.new(targetPos, thead.Position)
-			if rb.AntiAim then
-				aaPhase += dt * 20
-				faceCF = faceCF * CFrame.Angles(0, math.rad(math.sin(aaPhase) * 70), 0)
-			end
-			RB_SetCsync(faceCF, targetPos, dt)
-
-			local shouldFire = not isDangerousWeapon(tgt) and RB_HasValidTarget()
-			if shouldFire then
-				if rb.Hyper or (mode == "Orbit" and not isUG) then
-					RB_DoFire(thead)
-				elseif mode == "Teleport" and not isUG and now >= _s.rbNextTeleportAt then
-					_s.rbNextTeleportAt = now + math.max(0.01, rb.TeleportDelay or 0.04)
-					RB_DoFire(thead)
-				end
-			end
-		end)
-	end)
-end
-
-local function setRagebot(enabled)
-	Config.Ragebot.Enabled = enabled
+local function setCosmeticsUnlock(enabled)
+	Config.Cosmetics.UnlockAll = enabled
 	if enabled then
-		StartRageBot()
+		task.spawn(function()
+			if not Cos_InitModules() then
+				warn("[CRUX Cosmetics] Rivals modules not ready.")
+				return
+			end
+			Cos_WaitFor(function() return Cos_GetData("CosmeticInventory") and Cos_GetData("WeaponInventory") end, 10)
+			Cos_State.Active = true
+			Cos_InstallHooksOnce()
+
+			local inv = Cos_GetData("CosmeticInventory")
+			if inv and Cos_State.Lib and type(Cos_State.Lib.Cosmetics) == "table" then
+				for name in pairs(Cos_State.Lib.Cosmetics) do
+					if inv[name] == nil then
+						inv[name] = true
+						Cos_State.Added[name] = true
+					end
+				end
+			end
+
+			if isfile and readfile then
+				pcall(function()
+					if isfile(Cos_State.File) then
+						Cos_State.Saved = HttpService:JSONDecode(readfile(Cos_State.File)) or {}
+					end
+				end)
+			end
+
+			for weapon, picks in pairs(Cos_State.Saved) do
+				local w = Cos_FindWeapon(weapon)
+				if w then
+					for slot, entry in pairs(picks) do
+						if Cos_State.Slots[slot] and Cos_State.Lib and Cos_State.Lib.Cosmetics and Cos_State.Lib.Cosmetics[entry.Name] then
+							w[slot] = entry
+						end
+					end
+				end
+				if picks.Skin then
+					Cos_InstallSwap(weapon)
+					Cos_RebuildHeld(weapon)
+				end
+				Cos_RefreshHeld(weapon, "Wrap")
+				Cos_RefreshHeld(weapon, "Charm")
+			end
+		end)
 	else
-		StopRageBot()
+		Cos_State.Active = false
+		env.RivalsEquipHandler = nil
+		if Cos_State.Replicated and Cos_State.OldGet then
+			Cos_State.Replicated.Get = Cos_State.OldGet
+		end
+		if Cos_State.VmClass and Cos_State.OldVmGet then
+			Cos_State.VmClass.Get = Cos_State.OldVmGet
+		end
+		for _, swap in pairs(Cos_State.Swaps) do
+			swap.class.new = swap.own and swap.origNew or nil
+		end
+		local cur = Cos_GetData("CosmeticInventory")
+		if cur then
+			for name in pairs(Cos_State.Added) do
+				cur[name] = nil
+			end
+		end
+		table.clear(Cos_State.Added)
 	end
 end
 
-trackConn(LocalPlayer.CharacterAdded:Connect(function()
-	if not _s.rbActive or not Config.Ragebot.Enabled then
-		return
-	end
-	_s.csyncCF = nil; _s.csyncLV = nil; _s.csyncAV = nil; _s.rbLastFakePos = nil
-	task.wait(1.5)
-	if Config.Ragebot.Enabled then
-		StartRageBot()
-	end
-end))
+env.RivalsCosmeticsCleanup = function()
+	setCosmeticsUnlock(false)
+	env.RivalsCosmeticsCleanup = nil
+end
 
 -- ============================================================================
--- 5. ESP MODULE (From 에임봇.txt)
+-- 6. ESP MODULE
 -- ============================================================================
 local ESPFolder = Instance.new("Folder")
 ESPFolder.Name = "_CRUX_RivalsESP"
@@ -1590,7 +1505,7 @@ end
 trackConn(Players.PlayerRemoving:Connect(removeESP))
 
 -- ============================================================================
--- 6. CRUX UI WITH SCROLL SUPPORT
+-- 7. CRUX UI (Resizable Bottom-Right + Customizable Mobile Toggle + Scroll)
 -- ============================================================================
 local theme = {
 	bg = Color3.fromRGB(0, 0, 0),
@@ -1620,49 +1535,11 @@ local gui = make("ScreenGui", {
 
 local main = make("Frame", {
 	Name = "Main",
-	Size = UDim2.fromOffset(820, 700),
-	Position = UDim2.new(0.5, -410, 0.5, -350),
+	Size = UDim2.fromOffset(Config.UI.Width, Config.UI.Height),
+	Position = UDim2.new(0.5, -Config.UI.Width * 0.5, 0.5, -Config.UI.Height * 0.5),
 	BackgroundColor3 = theme.bg,
 	BorderSizePixel = 0,
 }, gui)
-
-local touchDevice = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
-local mobileToggle
-if touchDevice then
-	main.AnchorPoint = Vector2.new(0.5, 0.5)
-	main.Size = UDim2.fromOffset(820, 700)
-	main.Position = UDim2.new(0.5, 0, 0.5, 0)
-	local mobileScale = make("UIScale", { Scale = 0.5 }, main)
-	local function fitMobileUI()
-		local viewport = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or UserInputService:GetViewportSize()
-		local sx = math.max(0.35, (viewport.X - 20) / 820)
-		local sy = math.max(0.35, (viewport.Y - 110) / 700)
-		mobileScale.Scale = math.min(sx, sy, 0.72)
-	end
-	fitMobileUI()
-	if Workspace.CurrentCamera then
-		trackConn(Workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fitMobileUI))
-	end
-	mobileToggle = make("TextButton", {
-		Name = "MobileToggle",
-		AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, -14, 1, -18),
-		Size = UDim2.fromOffset(104, 38),
-		BackgroundColor3 = Color3.fromRGB(12, 12, 12),
-		Text = "CRUX  •  HIDE",
-		TextColor3 = Color3.fromRGB(245, 245, 245),
-		Font = Enum.Font.GothamBold,
-		TextSize = 12,
-		AutoButtonColor = true,
-		ZIndex = 100,
-	}, gui)
-	make("UICorner", { CornerRadius = UDim.new(0, 10) }, mobileToggle)
-	make("UIStroke", { Color = Color3.fromRGB(75, 75, 75), Thickness = 1 }, mobileToggle)
-	mobileToggle.Activated:Connect(function()
-		main.Visible = not main.Visible
-		mobileToggle.Text = main.Visible and "CRUX  •  HIDE" or "CRUX  •  SHOW"
-	end)
-end
 
 make("UICorner", { CornerRadius = UDim.new(0, 12) }, main)
 make("UIStroke", { Color = Color3.fromRGB(18, 18, 18), Thickness = 1 }, main)
@@ -1723,6 +1600,105 @@ local nav = make("ScrollingFrame", {
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
 }, sidebar)
 make("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }, nav)
+
+-- Mobile Toggle Button + Position Switcher
+local mobileToggle = make("TextButton", {
+	Name = "MobileToggle",
+	Size = UDim2.fromOffset(112, 38),
+	BackgroundColor3 = Color3.fromRGB(12, 12, 12),
+	Text = "CRUX  •  HIDE",
+	TextColor3 = Color3.fromRGB(245, 245, 245),
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	AutoButtonColor = true,
+	Visible = UserInputService.TouchEnabled,
+	ZIndex = 100,
+}, gui)
+make("UICorner", { CornerRadius = UDim.new(0, 10) }, mobileToggle)
+make("UIStroke", { Color = Color3.fromRGB(75, 75, 75), Thickness = 1 }, mobileToggle)
+
+local function applyMobileTogglePosition(posMode)
+	Config.UI.MobileButtonPos = posMode or "BottomRight"
+	if not UserInputService.TouchEnabled or Config.UI.MobileButtonPos == "Hidden" then
+		mobileToggle.Visible = false
+		return
+	end
+	mobileToggle.Visible = true
+	if posMode == "BottomLeft" then
+		mobileToggle.AnchorPoint = Vector2.new(0, 1)
+		mobileToggle.Position = UDim2.new(0, 14, 1, -18)
+	elseif posMode == "TopRight" then
+		mobileToggle.AnchorPoint = Vector2.new(1, 0)
+		mobileToggle.Position = UDim2.new(1, -14, 0, 18)
+	elseif posMode == "TopLeft" then
+		mobileToggle.AnchorPoint = Vector2.new(0, 0)
+		mobileToggle.Position = UDim2.new(0, 14, 0, 18)
+	else
+		mobileToggle.AnchorPoint = Vector2.new(1, 1)
+		mobileToggle.Position = UDim2.new(1, -14, 1, -18)
+	end
+end
+
+applyMobileTogglePosition(Config.UI.MobileButtonPos)
+
+mobileToggle.Activated:Connect(function()
+	main.Visible = not main.Visible
+	mobileToggle.Text = main.Visible and "CRUX  •  HIDE" or "CRUX  •  SHOW"
+end)
+
+-- Bottom-Right Resize Grip Handle
+local resizeGrip = make("TextButton", {
+	Name = "ResizeGrip",
+	AnchorPoint = Vector2.new(1, 1),
+	Position = UDim2.new(1, -2, 1, -2),
+	Size = UDim2.fromOffset(22, 22),
+	BackgroundColor3 = theme.field,
+	Text = "◢",
+	TextColor3 = theme.muted,
+	Font = Enum.Font.GothamBold,
+	TextSize = 12,
+	AutoButtonColor = false,
+	ZIndex = 20,
+}, main)
+make("UICorner", { CornerRadius = UDim.new(0, 6) }, resizeGrip)
+
+local resizing = false
+local resizeStartPos = nil
+local resizeStartSize = nil
+local resizeInput = nil
+
+local function beginResize(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+		resizing = true
+		resizeInput = i
+		resizeStartPos = i.Position
+		resizeStartSize = Vector2.new(main.AbsoluteSize.X, main.AbsoluteSize.Y)
+	end
+end
+
+resizeGrip.InputBegan:Connect(beginResize)
+trackConn(UserInputService.InputChanged:Connect(function(i)
+	if not resizing then
+		return
+	end
+	if i.UserInputType == Enum.UserInputType.MouseMovement or (i.UserInputType == Enum.UserInputType.Touch and i == resizeInput) then
+		local delta = i.Position - resizeStartPos
+		local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1920, 1080)
+		local maxW = math.max(Config.UI.MinWidth, vp.X - 24)
+		local maxH = math.max(Config.UI.MinHeight, vp.Y - 24)
+		local newW = math.clamp(resizeStartSize.X + delta.X, Config.UI.MinWidth, maxW)
+		local newH = math.clamp(resizeStartSize.Y + delta.Y, Config.UI.MinHeight, maxH)
+		Config.UI.Width = newW
+		Config.UI.Height = newH
+		main.Size = UDim2.fromOffset(newW, newH)
+	end
+end))
+trackConn(UserInputService.InputEnded:Connect(function(i)
+	if i.UserInputType == Enum.UserInputType.MouseButton1 or (i.UserInputType == Enum.UserInputType.Touch and i == resizeInput) then
+		resizing = false
+		resizeInput = nil
+	end
+end))
 
 local activePage = "Combat"
 local activeTab = "Aimbot"
@@ -1843,7 +1819,7 @@ local function slider(parent, text, min, max, initial, suffix, callback)
 	val.Position = UDim2.new(0.7, 0, 0, 0)
 	val.TextXAlignment = Enum.TextXAlignment.Right
 
-	local pct = math.clamp((initial - min) / math.max(1, (max - min)), 0, 1)
+	local pct = math.clamp((initial - min) / math.max(1e-6, (max - min)), 0, 1)
 	local bar = make("Frame", {
 		Position = UDim2.fromOffset(0, 25),
 		Size = UDim2.new(1, 0, 0, 18),
@@ -1880,7 +1856,7 @@ local function slider(parent, text, min, max, initial, suffix, callback)
 		end
 		local p = math.clamp((x - bar.AbsolutePosition.X) / bar.AbsoluteSize.X, 0, 1)
 		value = math.floor(min + p * (max - min) + 0.5)
-		local norm = math.clamp((value - min) / math.max(1, (max - min)), 0, 1)
+		local norm = math.clamp((value - min) / math.max(1e-6, (max - min)), 0, 1)
 		fill.Size = UDim2.new(norm, 0, 1, 0)
 		knob.Position = UDim2.new(norm, 0, 0.5, 0)
 		val.Text = tostring(value) .. (suffix or "")
@@ -2074,37 +2050,38 @@ local function buildCombat()
 			label(b, "Modifies ItemLibrary spread, recoil, and cooldown values (GameId 6035872082) and restores backups when toggled off.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 64)
 
 		elseif name == "Ragebot" then
-			cards.Size = UDim2.new(1, -10, 0, 620)
+			cards.Size = UDim2.new(1, -10, 0, 560)
 			local a, b = section(left, "Ragebot")
-			a.Size = UDim2.new(1, 0, 0, 540)
+			a.Size = UDim2.new(1, 0, 0, 480)
 			toggle(b, "Enable Ragebot", Config.Ragebot.Enabled, function(v)
 				setRagebot(v)
 			end)
-			dropdown(b, "Mode", { "Teleport", "Orbit", "Underground", "Void" }, Config.Ragebot.Mode, function(v)
-				Config.Ragebot.Mode = v
-				if Config.Ragebot.Enabled then
-					StartRageBot()
-				end
+			dropdown(b, "Target Priority", { "Closest to crosshair", "Closest distance", "Lowest health" }, Config.Ragebot.TargetPriority, function(v)
+				Config.Ragebot.TargetPriority = v
 			end)
-			dropdown(b, "Target Mode", { "Closest", "Lowest Health" }, Config.Ragebot.TargetMode, function(v)
-				Config.Ragebot.TargetMode = v
+			toggle(b, "Team Check", Config.Ragebot.TeamCheck, function(v)
+				Config.Ragebot.TeamCheck = v
 			end)
-			toggle(b, "Auto Switch", Config.Ragebot.AutoSwitch, function(v) Config.Ragebot.AutoSwitch = v end)
-			toggle(b, "Hyper Fire", Config.Ragebot.Hyper, function(v) Config.Ragebot.Hyper = v end)
-			toggle(b, "Anti-Aim", Config.Ragebot.AntiAim, function(v) Config.Ragebot.AntiAim = v end)
-			toggle(b, "Random Movement", Config.Ragebot.RandomMovement, function(v) Config.Ragebot.RandomMovement = v end)
-			slider(b, "Orbit Dist", 1, 10, Config.Ragebot.OrbitDist, " studs", function(v) Config.Ragebot.OrbitDist = v end)
-			slider(b, "Orbit Height", -2, 8, Config.Ragebot.OrbitHeight, " studs", function(v) Config.Ragebot.OrbitHeight = v end)
+			slider(b, "Ragebot FOV", 5, 180, Config.Ragebot.Fov, "°", function(v)
+				Config.Ragebot.Fov = v
+			end)
+			slider(b, "Height Above Target", 2, 15, Config.Ragebot.AboveHeight, " studs", function(v)
+				Config.Ragebot.AboveHeight = v
+			end)
+			slider(b, "Trigger Delay (ms)", 20, 1000, math.floor(Config.Ragebot.TriggerDelay * 1000), " ms", function(v)
+				Config.Ragebot.TriggerDelay = v / 1000
+			end)
 
-			local rCard, rb = section(right, "Ragebot Ammo & Timing")
-			rCard.Size = UDim2.new(1, 0, 0, 320)
-			toggle(rb, "Auto Swap Secondary", Config.Ragebot.AutoSwapSecondary, function(v) Config.Ragebot.AutoSwapSecondary = v end)
-			toggle(rb, "Auto Reload Primary", Config.Ragebot.AutoReloadPrimary, function(v) Config.Ragebot.AutoReloadPrimary = v end)
-			slider(rb, "Teleport Delay", 0, 50, math.floor((Config.Ragebot.TeleportDelay or 0.04) * 100), " x0.01s", function(v)
-				Config.Ragebot.TeleportDelay = v / 100
+			local rCard, rb = section(right, "Ragebot Motion & Range")
+			rCard.Size = UDim2.new(1, 0, 0, 260)
+			slider(rb, "Smoothness (%)", 5, 100, math.floor(Config.Ragebot.Smooth * 100), "%", function(v)
+				Config.Ragebot.Smooth = v / 100
 			end)
-			slider(rb, "Shoot Interval", 1, 50, math.floor((Config.Ragebot.AcSpd or 0.05) * 100), " x0.01s", function(v)
-				Config.Ragebot.AcSpd = v / 100
+			slider(rb, "Back Offset", 0, 10, math.floor(Config.Ragebot.AboveBackOffset), " studs", function(v)
+				Config.Ragebot.AboveBackOffset = v
+			end)
+			slider(rb, "Max Distance", 50, 2000, Config.Ragebot.MaxDistance, " studs", function(v)
+				Config.Ragebot.MaxDistance = v
 			end)
 
 		else
@@ -2147,16 +2124,22 @@ local function buildSimplePage(name)
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	}, content)
 	local l = make("Frame", {
-		Size = UDim2.new(0.49, 0, 0, 320),
+		Size = UDim2.new(0.49, 0, 0, 360),
 		BackgroundTransparency = 1,
 	}, scroll)
 	local a, b = section(l, name)
-	a.Size = UDim2.new(1, 0, 0, 220)
+	a.Size = UDim2.new(1, 0, 0, 280)
+
 	if name == "Cosmetics" then
-		toggle(b, "Unlock All (local preview only)", Config.Cosmetics.UnlockAllPreview, function(v)
-			Config.Cosmetics.UnlockAllPreview = v
+		toggle(b, "Unlock All Cosmetics", Config.Cosmetics.UnlockAll, function(v)
+			setCosmeticsUnlock(v)
 		end)
-		label(b, "Local UI preview state only.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 36)
+		label(b, "Toggles Rivals cosmetic inventory unlock, skin/wrap/charm hooks, and restores on disable.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 54)
+	elseif name == "Settings" then
+		dropdown(b, "Mobile Toggle Position", { "BottomRight", "BottomLeft", "TopRight", "TopLeft", "Hidden" }, Config.UI.MobileButtonPos, function(v)
+			applyMobileTogglePosition(v)
+		end)
+		label(b, "Drag bottom-right corner to resize UI. RightShift toggles visibility on desktop.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 54)
 	else
 		label(b, name .. " settings", 12, theme.muted).Size = UDim2.new(1, 0, 0, 30)
 	end
@@ -2220,13 +2203,13 @@ trackConn(UserInputService.InputEnded:Connect(function(i)
 	end
 end))
 trackConn(UserInputService.InputBegan:Connect(function(i, gp)
-	if not touchDevice and not gp and i.KeyCode == Enum.KeyCode.RightShift then
+	if not gp and i.KeyCode == Enum.KeyCode.RightShift then
 		main.Visible = not main.Visible
 	end
 end))
 
 -- ============================================================================
--- 7. FOV RING & RENDER LOOP (Aimbot + Silent Aim + ESP)
+-- 8. FOV RING & RENDER LOOP
 -- ============================================================================
 local fovRing = make("Frame", {
 	Name = "CRUX_FOV",
@@ -2305,7 +2288,10 @@ env.CRUX_Cleanup = function()
 	Config.Aimbot.Enabled = false
 	Config.SilentAim.Enabled = false
 	setFastshot(false)
-	StopRageBot()
+	setRagebot(false)
+	setCosmeticsUnlock(false)
+
+	pcall(function() RunService:UnbindFromRenderStep("crux_ragebot_aim") end)
 
 	if GunModule and OriginalGunStartShooting and GunModule.StartShooting ~= OriginalGunStartShooting then
 		GunModule.StartShooting = OriginalGunStartShooting
