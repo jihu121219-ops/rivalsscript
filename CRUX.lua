@@ -1,4 +1,4 @@
--- CRUX Integrated Script (Mobile Friendly + UI Scale + Resizable UI + Mobile Toggle + Aimbot/SilentAim/Fastshot/Ragebot/Cosmetics + Unload + Config Manager)
+-- CRUX Integrated Script (Compact Mobile UI + Scale Slider & Presets + Resizable UI + Mobile Toggle + Aimbot/SilentAim/Fastshot/Ragebot/Cosmetics + Unload + Config Manager)
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -32,8 +32,8 @@ end
 
 local isMobile = UserInputService.TouchEnabled
 local vpInit = Camera and Camera.ViewportSize or Vector2.new(1280, 720)
-local defaultW = isMobile and math.clamp(math.floor(vpInit.X * 0.68), 320, 500) or 760
-local defaultH = isMobile and math.clamp(math.floor(vpInit.Y * 0.72), 220, 360) or 640
+local defaultW = isMobile and math.clamp(math.floor(vpInit.X * 0.54), 260, 390) or 720
+local defaultH = isMobile and math.clamp(math.floor(vpInit.Y * 0.58), 165, 260) or 600
 
 local Config = {
 	Aimbot = {
@@ -91,9 +91,9 @@ local Config = {
 	UI = {
 		Width = defaultW,
 		Height = defaultH,
-		MinWidth = 280,
-		MinHeight = 190,
-		ScalePercent = isMobile and 75 or 100,
+		MinWidth = 220,
+		MinHeight = 140,
+		ScalePercent = isMobile and 52 or 100,
 		MobileButtonPos = "BottomRight", -- "BottomRight" | "BottomLeft" | "TopRight" | "TopLeft" | "Hidden"
 	},
 }
@@ -1694,7 +1694,7 @@ local function loadConfigByName(rawName)
 end
 
 -- ============================================================================
--- 8. CRUX UI (Mobile Scale + Resizable + Mobile Toggle + Unload + Config)
+-- 8. CRUX UI (Compact Mobile Scale + Resizable + Mobile Toggle + Unload + Config)
 -- ============================================================================
 local theme = {
 	bg = Color3.fromRGB(0, 0, 0),
@@ -1735,17 +1735,17 @@ make("UIStroke", { Color = Color3.fromRGB(18, 18, 18), Thickness = 1 }, main)
 
 local uiScale = make("UIScale", {
 	Name = "CRUX_Scale",
-	Scale = (Config.UI.ScalePercent or 100) / 100,
+	Scale = (Config.UI.ScalePercent or 52) / 100,
 }, main)
 
 applyUISizeAndScale = function()
-	local scale = math.clamp((Config.UI.ScalePercent or 100) / 100, 0.5, 1.3)
+	local scale = math.clamp((Config.UI.ScalePercent or 52) / 100, 0.35, 1.2)
 	Config.UI.ScalePercent = math.floor(scale * 100 + 0.5)
 	uiScale.Scale = scale
 
 	local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-	local maxW = math.max(Config.UI.MinWidth, (vp.X - 24) / scale)
-	local maxH = math.max(Config.UI.MinHeight, (vp.Y - 24) / scale)
+	local maxW = math.max(Config.UI.MinWidth, (vp.X - 16) / scale)
+	local maxH = math.max(Config.UI.MinHeight, (vp.Y - 16) / scale)
 	Config.UI.Width = math.clamp(Config.UI.Width, Config.UI.MinWidth, maxW)
 	Config.UI.Height = math.clamp(Config.UI.Height, Config.UI.MinHeight, maxH)
 
@@ -1755,7 +1755,7 @@ end
 
 applyUISizeAndScale()
 
-local sideW = isMobile and 82 or 100
+local sideW = isMobile and 76 or 100
 local sidebar = make("Frame", {
 	Size = UDim2.new(0, sideW, 1, 0),
 	BackgroundColor3 = Color3.fromRGB(0, 0, 0),
@@ -1764,69 +1764,69 @@ local sidebar = make("Frame", {
 make("UIStroke", { Color = theme.line, Thickness = 1 }, sidebar)
 
 make("TextLabel", {
-	Size = UDim2.new(1, 0, 0, 54),
+	Size = UDim2.new(1, 0, 0, 48),
 	BackgroundTransparency = 1,
 	Text = "CRUX",
 	TextColor3 = theme.text,
 	Font = Enum.Font.GothamBlack,
-	TextSize = isMobile and 21 or 27,
+	TextSize = isMobile and 19 or 27,
 }, sidebar)
 
 local header = make("Frame", {
 	Position = UDim2.fromOffset(sideW, 0),
-	Size = UDim2.new(1, -sideW, 0, 54),
+	Size = UDim2.new(1, -sideW, 0, 48),
 	BackgroundTransparency = 1,
 }, main)
 
 local pageTitle = make("TextLabel", {
-	Position = UDim2.fromOffset(14, 0),
-	Size = UDim2.new(1, -24, 1, 0),
+	Position = UDim2.fromOffset(12, 0),
+	Size = UDim2.new(1, -20, 1, 0),
 	BackgroundTransparency = 1,
 	Text = "Combat",
 	TextColor3 = theme.text,
 	Font = Enum.Font.GothamSemibold,
-	TextSize = 14,
+	TextSize = 13,
 	TextXAlignment = Enum.TextXAlignment.Left,
 }, header)
 
 make("Frame", {
-	Position = UDim2.fromOffset(sideW, 53),
+	Position = UDim2.fromOffset(sideW, 47),
 	Size = UDim2.new(1, -sideW, 0, 1),
 	BackgroundColor3 = theme.line,
 	BorderSizePixel = 0,
 }, main)
 
 local content = make("Frame", {
-	Position = UDim2.fromOffset(sideW + 10, 62),
-	Size = UDim2.new(1, -(sideW + 20), 1, -72),
+	Position = UDim2.fromOffset(sideW + 8, 55),
+	Size = UDim2.new(1, -(sideW + 16), 1, -63),
 	BackgroundTransparency = 1,
 }, main)
 
 local nav = make("ScrollingFrame", {
-	Position = UDim2.fromOffset(0, 58),
-	Size = UDim2.new(1, 0, 1, -62),
+	Position = UDim2.fromOffset(0, 52),
+	Size = UDim2.new(1, 0, 1, -56),
 	BackgroundTransparency = 1,
 	ScrollBarThickness = 3,
 	ScrollBarImageColor3 = theme.line,
 	CanvasSize = UDim2.new(0, 0, 0, 0),
 	AutomaticCanvasSize = Enum.AutomaticSize.Y,
 }, sidebar)
-make("UIListLayout", { Padding = UDim.new(0, 5), SortOrder = Enum.SortOrder.LayoutOrder }, nav)
+make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, nav)
 
 -- Mobile Toggle Button + Position Switcher
 local mobileToggle = make("TextButton", {
 	Name = "MobileToggle",
-	Size = UDim2.fromOffset(104, 34),
+	Size = UDim2.fromOffset(92, 30),
 	BackgroundColor3 = Color3.fromRGB(12, 12, 12),
-	Text = "CRUX  •  HIDE",
+	Text = "CRUX • HIDE",
 	TextColor3 = Color3.fromRGB(245, 245, 245),
 	Font = Enum.Font.GothamBold,
-	TextSize = 11,
+	TextSize = 10,
 	AutoButtonColor = true,
 	Visible = isMobile,
 	ZIndex = 100,
 }, gui)
-make("UICorner", { CornerRadius = UDim.new(0, 9) }, mobileToggle)
+make("UICorner", { CornerRadius = UDim.new(0, 8) }, mobileToggle)
 make("UIStroke", { Color = Color3.fromRGB(75, 75, 75), Thickness = 1 }, mobileToggle)
 
 applyMobileTogglePosition = function(posMode)
@@ -1838,16 +1838,16 @@ applyMobileTogglePosition = function(posMode)
 	mobileToggle.Visible = true
 	if posMode == "BottomLeft" then
 		mobileToggle.AnchorPoint = Vector2.new(0, 1)
-		mobileToggle.Position = UDim2.new(0, 12, 1, -14)
+		mobileToggle.Position = UDim2.new(0, 10, 1, -12)
 	elseif posMode == "TopRight" then
 		mobileToggle.AnchorPoint = Vector2.new(1, 0)
-		mobileToggle.Position = UDim2.new(1, -12, 0, 14)
+		mobileToggle.Position = UDim2.new(1, -10, 0, 12)
 	elseif posMode == "TopLeft" then
 		mobileToggle.AnchorPoint = Vector2.new(0, 0)
-		mobileToggle.Position = UDim2.new(0, 12, 0, 14)
+		mobileToggle.Position = UDim2.new(0, 10, 0, 12)
 	else
 		mobileToggle.AnchorPoint = Vector2.new(1, 1)
-		mobileToggle.Position = UDim2.new(1, -12, 1, -14)
+		mobileToggle.Position = UDim2.new(1, -10, 1, -12)
 	end
 end
 
@@ -1855,7 +1855,7 @@ applyMobileTogglePosition(Config.UI.MobileButtonPos)
 
 mobileToggle.Activated:Connect(function()
 	main.Visible = not main.Visible
-	mobileToggle.Text = main.Visible and "CRUX  •  HIDE" or "CRUX  •  SHOW"
+	mobileToggle.Text = main.Visible and "CRUX • HIDE" or "CRUX • SHOW"
 end)
 
 -- Bottom-Right Resize Grip Handle (Touch-friendly)
@@ -1898,8 +1898,8 @@ trackConn(UserInputService.InputChanged:Connect(function(i)
 		local scale = math.max(0.25, uiScale.Scale)
 		local delta = (i.Position - resizeStartPos) / scale
 		local vp = Workspace.CurrentCamera and Workspace.CurrentCamera.ViewportSize or Vector2.new(1280, 720)
-		local maxW = math.max(Config.UI.MinWidth, (vp.X - 24) / scale)
-		local maxH = math.max(Config.UI.MinHeight, (vp.Y - 24) / scale)
+		local maxW = math.max(Config.UI.MinWidth, (vp.X - 16) / scale)
+		local maxH = math.max(Config.UI.MinHeight, (vp.Y - 16) / scale)
 		local newW = math.clamp(resizeStartSize.X + delta.X, Config.UI.MinWidth, maxW)
 		local newH = math.clamp(resizeStartSize.Y + delta.Y, Config.UI.MinHeight, maxH)
 		Config.UI.Width = newW
@@ -1937,24 +1937,24 @@ local function section(parent, title)
 	make("UICorner", { CornerRadius = UDim.new(0, 10) }, box)
 	make("UIStroke", { Color = theme.line, Thickness = 1 }, box)
 
-	local t = label(box, title, 14, theme.text)
-	t.Position = UDim2.fromOffset(12, 9)
-	t.Size = UDim2.new(1, -24, 0, 22)
+	local t = label(box, title, 13, theme.text)
+	t.Position = UDim2.fromOffset(10, 8)
+	t.Size = UDim2.new(1, -20, 0, 20)
 
 	make("Frame", {
-		Position = UDim2.fromOffset(12, 37),
-		Size = UDim2.new(1, -24, 0, 1),
+		Position = UDim2.fromOffset(10, 32),
+		Size = UDim2.new(1, -20, 0, 1),
 		BackgroundColor3 = theme.line,
 		BorderSizePixel = 0,
 	}, box)
 
 	local body = make("Frame", {
-		Position = UDim2.fromOffset(12, 46),
-		Size = UDim2.new(1, -24, 1, -54),
+		Position = UDim2.fromOffset(10, 40),
+		Size = UDim2.new(1, -20, 1, -48),
 		BackgroundTransparency = 1,
 	}, box)
 	local list = make("UIListLayout", {
-		Padding = UDim.new(0, 7),
+		Padding = UDim.new(0, 6),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, body)
 	return box, body, list
@@ -1968,21 +1968,21 @@ local function row(parent, height)
 end
 
 local function toggle(parent, text, initial, callback)
-	local r = row(parent, 26)
+	local r = row(parent, 24)
 	local b = make("TextButton", {
-		Size = UDim2.fromOffset(20, 20),
-		Position = UDim2.fromOffset(0, 2),
+		Size = UDim2.fromOffset(18, 18),
+		Position = UDim2.fromOffset(0, 3),
 		BackgroundColor3 = initial and theme.accent or theme.field,
 		Text = initial and "✓" or "",
 		TextColor3 = Color3.new(0, 0, 0),
 		Font = Enum.Font.GothamBold,
-		TextSize = 13,
+		TextSize = 12,
 		AutoButtonColor = false,
 	}, r)
-	make("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
-	local l = label(r, text, 12)
-	l.Position = UDim2.fromOffset(29, 0)
-	l.Size = UDim2.new(1, -32, 1, 0)
+	make("UICorner", { CornerRadius = UDim.new(0, 5) }, b)
+	local l = label(r, text, 11)
+	l.Position = UDim2.fromOffset(25, 0)
+	l.Size = UDim2.new(1, -28, 1, 0)
 
 	local value = initial
 	b.Activated:Connect(function()
@@ -1999,22 +1999,22 @@ local function toggle(parent, text, initial, callback)
 end
 
 local function dropdown(parent, text, options, initial, callback)
-	local wrap = row(parent, 53)
-	local l = label(wrap, text, 12)
-	l.Size = UDim2.new(1, 0, 0, 18)
+	local wrap = row(parent, 48)
+	local l = label(wrap, text, 11)
+	l.Size = UDim2.new(1, 0, 0, 16)
 	local idx = table.find(options, initial) or 1
 	local b = make("TextButton", {
-		Position = UDim2.fromOffset(0, 20),
-		Size = UDim2.new(1, 0, 0, 30),
+		Position = UDim2.fromOffset(0, 18),
+		Size = UDim2.new(1, 0, 0, 28),
 		BackgroundColor3 = theme.field,
 		Text = (options[idx] or "") .. "     ﹀",
 		TextColor3 = theme.text,
 		Font = Enum.Font.Gotham,
-		TextSize = 12,
+		TextSize = 11,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		AutoButtonColor = false,
 	}, wrap)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
+	make("UICorner", { CornerRadius = UDim.new(0, 7) }, b)
 	b.Activated:Connect(function()
 		if #options == 0 then return end
 		idx = idx % #options + 1
@@ -2042,33 +2042,33 @@ local function dropdown(parent, text, options, initial, callback)
 end
 
 local function slider(parent, text, min, max, initial, suffix, callback)
-	local wrap = row(parent, 54)
-	local l = label(wrap, text, 12)
-	l.Size = UDim2.new(0.7, 0, 0, 18)
-	local val = label(wrap, tostring(initial) .. (suffix or ""), 12)
-	val.Size = UDim2.new(0.3, 0, 0, 18)
-	val.Position = UDim2.new(0.7, 0, 0, 0)
+	local wrap = row(parent, 48)
+	local l = label(wrap, text, 11)
+	l.Size = UDim2.new(0.68, 0, 0, 16)
+	local val = label(wrap, tostring(initial) .. (suffix or ""), 11)
+	val.Size = UDim2.new(0.32, 0, 0, 16)
+	val.Position = UDim2.new(0.68, 0, 0, 0)
 	val.TextXAlignment = Enum.TextXAlignment.Right
 
 	local pct = math.clamp((initial - min) / math.max(1e-6, (max - min)), 0, 1)
 	local bar = make("Frame", {
-		Position = UDim2.fromOffset(0, 25),
-		Size = UDim2.new(1, 0, 0, 18),
+		Position = UDim2.fromOffset(0, 22),
+		Size = UDim2.new(1, 0, 0, 16),
 		BackgroundColor3 = theme.field,
 		BorderSizePixel = 0,
 		Active = true,
 	}, wrap)
-	make("UICorner", { CornerRadius = UDim.new(0, 7) }, bar)
+	make("UICorner", { CornerRadius = UDim.new(0, 6) }, bar)
 
 	local fill = make("Frame", {
 		Size = UDim2.new(pct, 0, 1, 0),
 		BackgroundColor3 = theme.accent,
 		BorderSizePixel = 0,
 	}, bar)
-	make("UICorner", { CornerRadius = UDim.new(0, 7) }, fill)
+	make("UICorner", { CornerRadius = UDim.new(0, 6) }, fill)
 
 	local knob = make("TextButton", {
-		Size = UDim2.fromOffset(16, 24),
+		Size = UDim2.fromOffset(16, 22),
 		AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(pct, 0, 0.5, 0),
 		BackgroundColor3 = theme.text,
@@ -2132,7 +2132,7 @@ local function buildCombat()
 	clearContent()
 
 	local tabScroll = make("ScrollingFrame", {
-		Size = UDim2.new(1, 0, 0, 44),
+		Size = UDim2.new(1, 0, 0, 38),
 		BackgroundColor3 = theme.panel,
 		BorderSizePixel = 0,
 		ScrollBarThickness = 3,
@@ -2141,7 +2141,7 @@ local function buildCombat()
 		CanvasSize = UDim2.new(0, 0, 0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.X,
 	}, content)
-	make("UICorner", { CornerRadius = UDim.new(0, 9) }, tabScroll)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, tabScroll)
 
 	local tabNames = { "Aimbot", "Silent Aim", "Fastshot", "Triggerbot", "Ragebot", "HvH Helper", "Counter", "Weapons" }
 	local tabButtons = {}
@@ -2160,8 +2160,8 @@ local function buildCombat()
 
 		local cardsScroll = make("ScrollingFrame", {
 			Name = "CardsScroll",
-			Position = UDim2.fromOffset(0, 52),
-			Size = UDim2.new(1, 0, 1, -52),
+			Position = UDim2.fromOffset(0, 44),
+			Size = UDim2.new(1, 0, 1, -44),
 			BackgroundTransparency = 1,
 			ScrollBarThickness = 4,
 			ScrollBarImageColor3 = theme.line,
@@ -2172,7 +2172,7 @@ local function buildCombat()
 
 		local cards = make("Frame", {
 			Name = "Cards",
-			Size = UDim2.new(1, -8, 0, 560),
+			Size = UDim2.new(1, -6, 0, 500),
 			BackgroundTransparency = 1,
 		}, cardsScroll)
 
@@ -2187,9 +2187,9 @@ local function buildCombat()
 		}, cards)
 
 		if name == "Aimbot" then
-			cards.Size = UDim2.new(1, -8, 0, 560)
+			cards.Size = UDim2.new(1, -6, 0, 500)
 			local a, ab = section(left, "Aimbot")
-			a.Size = UDim2.new(1, 0, 0, 230)
+			a.Size = UDim2.new(1, 0, 0, 210)
 			toggle(ab, "Enable Aimbot", Config.Aimbot.Enabled, function(v)
 				Config.Aimbot.Enabled = v
 				if not v then
@@ -2207,8 +2207,8 @@ local function buildCombat()
 			end)
 
 			local t, tb = section(left, "Targeting")
-			t.Position = UDim2.fromOffset(0, 240)
-			t.Size = UDim2.new(1, 0, 0, 280)
+			t.Position = UDim2.fromOffset(0, 218)
+			t.Size = UDim2.new(1, 0, 0, 250)
 			dropdown(tb, "Targeting", { "Closest", "Lowest Health" }, Config.Aimbot.Targeting, function(v)
 				Config.Aimbot.Targeting = v
 			end)
@@ -2224,7 +2224,7 @@ local function buildCombat()
 			end)
 
 			local f, fb = section(right, "FOV")
-			f.Size = UDim2.new(1, 0, 0, 385)
+			f.Size = UDim2.new(1, 0, 0, 350)
 			toggle(fb, "Show FOV", Config.FOV.Show, function(v) Config.FOV.Show = v end)
 			toggle(fb, "Outline", Config.FOV.Outline, function(v) Config.FOV.Outline = v end)
 			toggle(fb, "Fill", Config.FOV.Fill, function(v) Config.FOV.Fill = v end)
@@ -2235,9 +2235,9 @@ local function buildCombat()
 			slider(fb, "Speed", 1, 20, Config.FOV.Speed, " rps", function(v) Config.FOV.Speed = v end)
 
 		elseif name == "Silent Aim" then
-			cards.Size = UDim2.new(1, -8, 0, 420)
+			cards.Size = UDim2.new(1, -6, 0, 380)
 			local a, b = section(left, "Silent Aim Settings")
-			a.Size = UDim2.new(1, 0, 0, 360)
+			a.Size = UDim2.new(1, 0, 0, 325)
 			toggle(b, "Enable Silent Aim", Config.SilentAim.Enabled, function(v)
 				Config.SilentAim.Enabled = v
 				if not v and SA_FOVCircle then
@@ -2266,24 +2266,24 @@ local function buildCombat()
 			end)
 
 			local f, fb = section(right, "Silent Aim FOV & Range")
-			f.Size = UDim2.new(1, 0, 0, 230)
+			f.Size = UDim2.new(1, 0, 0, 210)
 			toggle(fb, "Show SA FOV", Config.SilentAim.ShowFOV, function(v) Config.SilentAim.ShowFOV = v end)
 			slider(fb, "FOV Radius", 10, 500, Config.SilentAim.FOV, " px", function(v) Config.SilentAim.FOV = v end)
 			slider(fb, "Max Distance", 25, 1000, Config.SilentAim.MaxHitDistance, " studs", function(v) Config.SilentAim.MaxHitDistance = v end)
 
 		elseif name == "Fastshot" then
-			cards.Size = UDim2.new(1, -8, 0, 260)
+			cards.Size = UDim2.new(1, -6, 0, 230)
 			local a, b = section(left, "Fastshot Settings")
-			a.Size = UDim2.new(1, 0, 0, 210)
+			a.Size = UDim2.new(1, 0, 0, 190)
 			toggle(b, "Enable Fastshot", Config.Fastshot.Enabled, function(v)
 				setFastshot(v)
 			end)
-			label(b, "Modifies ItemLibrary spread, recoil, and cooldown values (GameId 6035872082) and restores backups when toggled off.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 64)
+			label(b, "Modifies ItemLibrary spread, recoil, and cooldown values (GameId 6035872082) and restores backups when toggled off.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 56)
 
 		elseif name == "Ragebot" then
-			cards.Size = UDim2.new(1, -8, 0, 560)
+			cards.Size = UDim2.new(1, -6, 0, 500)
 			local a, b = section(left, "Ragebot")
-			a.Size = UDim2.new(1, 0, 0, 480)
+			a.Size = UDim2.new(1, 0, 0, 430)
 			toggle(b, "Enable Ragebot", Config.Ragebot.Enabled, function(v)
 				setRagebot(v)
 			end)
@@ -2304,7 +2304,7 @@ local function buildCombat()
 			end)
 
 			local rCard, rb = section(right, "Ragebot Motion & Range")
-			rCard.Size = UDim2.new(1, 0, 0, 260)
+			rCard.Size = UDim2.new(1, 0, 0, 235)
 			slider(rb, "Smoothness (%)", 5, 100, math.floor(Config.Ragebot.Smooth * 100), "%", function(v)
 				Config.Ragebot.Smooth = v / 100
 			end)
@@ -2316,25 +2316,25 @@ local function buildCombat()
 			end)
 
 		else
-			cards.Size = UDim2.new(1, -8, 0, 220)
+			cards.Size = UDim2.new(1, -6, 0, 190)
 			local a, b = section(left, name)
-			a.Size = UDim2.new(1, 0, 0, 150)
-			label(b, name .. " configuration panel ready.", 12, theme.muted).Size = UDim2.new(1, 0, 0, 36)
+			a.Size = UDim2.new(1, 0, 0, 130)
+			label(b, name .. " configuration panel ready.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 32)
 		end
 	end
 
 	for i, n in ipairs(tabNames) do
 		local b = make("TextButton", {
-			Position = UDim2.fromOffset((i - 1) * 96 + 4, 4),
-			Size = UDim2.fromOffset(90, 36),
+			Position = UDim2.fromOffset((i - 1) * 86 + 3, 3),
+			Size = UDim2.fromOffset(82, 32),
 			BackgroundColor3 = theme.panel,
 			Text = n,
 			TextColor3 = theme.muted,
 			Font = Enum.Font.Gotham,
-			TextSize = 11,
+			TextSize = 10,
 			AutoButtonColor = false,
 		}, tabScroll)
-		make("UICorner", { CornerRadius = UDim.new(0, 7) }, b)
+		make("UICorner", { CornerRadius = UDim.new(0, 6) }, b)
 		tabButtons[n] = b
 		b.Activated:Connect(function()
 			renderTab(n)
@@ -2357,63 +2357,63 @@ local function buildConfigPage()
 	}, content)
 
 	local left = make("Frame", {
-		Size = UDim2.new(0.49, 0, 0, 360),
+		Size = UDim2.new(0.49, 0, 0, 320),
 		BackgroundTransparency = 1,
 	}, scroll)
 	local right = make("Frame", {
 		Position = UDim2.new(0.51, 0, 0, 0),
-		Size = UDim2.new(0.49, 0, 0, 360),
+		Size = UDim2.new(0.49, 0, 0, 320),
 		BackgroundTransparency = 1,
 	}, scroll)
 
 	local cCard, cb = section(left, "Config Create & Save")
-	cCard.Size = UDim2.new(1, 0, 0, 310)
+	cCard.Size = UDim2.new(1, 0, 0, 275)
 
-	local statusLbl = label(cb, "Status: Ready", 11, theme.muted)
-	statusLbl.Size = UDim2.new(1, 0, 0, 28)
+	local statusLbl = label(cb, "Status: Ready", 10, theme.muted)
+	statusLbl.Size = UDim2.new(1, 0, 0, 24)
 
-	local createRow = row(cb, 34)
+	local createRow = row(cb, 30)
 	local nameBox = make("TextBox", {
 		Position = UDim2.fromOffset(0, 0),
-		Size = UDim2.new(0.66, -4, 1, 0),
+		Size = UDim2.new(0.65, -3, 1, 0),
 		BackgroundColor3 = theme.field,
 		Text = SelectedConfigName ~= "" and SelectedConfigName or "",
 		PlaceholderText = "Config name...",
 		PlaceholderColor3 = theme.muted,
 		TextColor3 = theme.text,
 		Font = Enum.Font.Gotham,
-		TextSize = 12,
+		TextSize = 11,
 		ClearTextOnFocus = false,
 		TextXAlignment = Enum.TextXAlignment.Left,
 	}, createRow)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, nameBox)
-	make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 8) }, nameBox)
+	make("UICorner", { CornerRadius = UDim.new(0, 7) }, nameBox)
+	make("UIPadding", { PaddingLeft = UDim.new(0, 8), PaddingRight = UDim.new(0, 6) }, nameBox)
 
 	local createBtn = make("TextButton", {
-		Position = UDim2.new(0.66, 4, 0, 0),
-		Size = UDim2.new(0.34, -4, 1, 0),
+		Position = UDim2.new(0.65, 3, 0, 0),
+		Size = UDim2.new(0.35, -3, 1, 0),
 		BackgroundColor3 = theme.accent,
 		Text = "Create",
 		TextColor3 = Color3.new(0, 0, 0),
 		Font = Enum.Font.GothamBold,
-		TextSize = 12,
+		TextSize = 11,
 		AutoButtonColor = false,
 	}, createRow)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, createBtn)
+	make("UICorner", { CornerRadius = UDim.new(0, 7) }, createBtn)
 
 	local saveBtn = make("TextButton", {
-		Size = UDim2.new(1, 0, 0, 32),
+		Size = UDim2.new(1, 0, 0, 30),
 		BackgroundColor3 = theme.field,
 		Text = "Save Current Settings",
 		TextColor3 = theme.text,
 		Font = Enum.Font.GothamSemibold,
-		TextSize = 12,
+		TextSize = 11,
 		AutoButtonColor = false,
 	}, cb)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, saveBtn)
+	make("UICorner", { CornerRadius = UDim.new(0, 7) }, saveBtn)
 
 	local mCard, mb = section(right, "Saved Configs (Load / Delete)")
-	mCard.Size = UDim2.new(1, 0, 0, 310)
+	mCard.Size = UDim2.new(1, 0, 0, 275)
 
 	local savedList = listSavedConfigs()
 	local cfgDropdown = dropdown(mb, "Select Config", savedList, SelectedConfigName, function(chosen)
@@ -2422,26 +2422,26 @@ local function buildConfigPage()
 	end)
 
 	local loadBtn = make("TextButton", {
-		Size = UDim2.new(1, 0, 0, 32),
+		Size = UDim2.new(1, 0, 0, 30),
 		BackgroundColor3 = theme.accent,
 		Text = "Load & Enable Config",
 		TextColor3 = Color3.new(0, 0, 0),
 		Font = Enum.Font.GothamBold,
-		TextSize = 12,
+		TextSize = 11,
 		AutoButtonColor = false,
 	}, mb)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, loadBtn)
+	make("UICorner", { CornerRadius = UDim.new(0, 7) }, loadBtn)
 
 	local delBtn = make("TextButton", {
-		Size = UDim2.new(1, 0, 0, 32),
+		Size = UDim2.new(1, 0, 0, 30),
 		BackgroundColor3 = Color3.fromRGB(55, 20, 20),
 		Text = "Delete Config",
 		TextColor3 = theme.text,
 		Font = Enum.Font.GothamBold,
-		TextSize = 12,
+		TextSize = 11,
 		AutoButtonColor = false,
 	}, mb)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, delBtn)
+	make("UICorner", { CornerRadius = UDim.new(0, 7) }, delBtn)
 
 	local function refreshDropdown(preferred)
 		local list = listSavedConfigs()
@@ -2500,38 +2500,62 @@ local function buildSimplePage(name)
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	}, content)
 	local l = make("Frame", {
-		Size = UDim2.new(0.49, 0, 0, 380),
+		Size = UDim2.new(0.54, 0, 0, 360),
 		BackgroundTransparency = 1,
 	}, scroll)
 	local a, b = section(l, name)
-	a.Size = UDim2.new(1, 0, 0, 340)
+	a.Size = UDim2.new(1, 0, 0, 325)
 
 	if name == "Cosmetics" then
 		toggle(b, "Unlock All Cosmetics", Config.Cosmetics.UnlockAll, function(v)
 			setCosmeticsUnlock(v)
 		end)
-		label(b, "Toggles Rivals cosmetic inventory unlock, skin/wrap/charm hooks, and restores on disable.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 54)
+		label(b, "Toggles Rivals cosmetic inventory unlock, skin/wrap/charm hooks, and restores on disable.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 50)
 	elseif name == "Settings" then
-		slider(b, "UI Scale", 50, 130, Config.UI.ScalePercent or 100, "%", function(v)
+		slider(b, "UI Scale", 35, 120, Config.UI.ScalePercent or 52, "%", function(v)
 			Config.UI.ScalePercent = v
 			applyUISizeAndScale()
 		end)
+
+		local presetRow = row(b, 26)
+		local presets = {
+			{ txt = "50%", pct = 50 },
+			{ txt = "75%", pct = 75 },
+			{ txt = "100%", pct = 100 },
+		}
+		for idx, p in ipairs(presets) do
+			local btn = make("TextButton", {
+				Position = UDim2.new((idx - 1) / 3, (idx - 1) * 2, 0, 0),
+				Size = UDim2.new(1 / 3, -2, 1, 0),
+				BackgroundColor3 = theme.field,
+				Text = p.txt,
+				TextColor3 = theme.text,
+				Font = Enum.Font.GothamBold,
+				TextSize = 10,
+				AutoButtonColor = false,
+			}, presetRow)
+			make("UICorner", { CornerRadius = UDim.new(0, 6) }, btn)
+			btn.Activated:Connect(function()
+				Config.UI.ScalePercent = p.pct
+				applyUISizeAndScale()
+				rebuildCurrentPage()
+			end)
+		end
+
 		dropdown(b, "Mobile Toggle Position", { "BottomRight", "BottomLeft", "TopRight", "TopLeft", "Hidden" }, Config.UI.MobileButtonPos, function(v)
 			applyMobileTogglePosition(v)
 		end)
-		label(b, "Use UI Scale or drag bottom-right corner to resize.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 30)
 
 		local unloadBtn = make("TextButton", {
-			Size = UDim2.new(1, 0, 0, 34),
+			Size = UDim2.new(1, 0, 0, 30),
 			BackgroundColor3 = Color3.fromRGB(140, 28, 28),
 			Text = "Unload Script",
 			TextColor3 = Color3.new(1, 1, 1),
 			Font = Enum.Font.GothamBold,
-			TextSize = 12,
+			TextSize = 11,
 			AutoButtonColor = false,
 		}, b)
-		make("UICorner", { CornerRadius = UDim.new(0, 8) }, unloadBtn)
-		label(b, "Stops all features and removes UI until re-executed.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 30)
+		make("UICorner", { CornerRadius = UDim.new(0, 7) }, unloadBtn)
 
 		unloadBtn.Activated:Connect(function()
 			if type(env.CRUX_Cleanup) == "function" then
@@ -2539,7 +2563,7 @@ local function buildSimplePage(name)
 			end
 		end)
 	else
-		label(b, name .. " settings", 12, theme.muted).Size = UDim2.new(1, 0, 0, 30)
+		label(b, name .. " settings", 11, theme.muted).Size = UDim2.new(1, 0, 0, 28)
 	end
 end
 
@@ -2556,15 +2580,15 @@ end
 local pagesNames = { "Combat", "Visuals", "Players", "World", "Misc", "Cosmetics", "Config", "Settings" }
 for i, n in ipairs(pagesNames) do
 	local b = make("TextButton", {
-		Size = UDim2.new(1, -6, 0, 42),
+		Size = UDim2.new(1, -6, 0, 34),
 		BackgroundColor3 = Color3.fromRGB(0, 0, 0),
 		Text = n,
 		TextColor3 = theme.muted,
 		Font = Enum.Font.GothamSemibold,
-		TextSize = 11,
+		TextSize = 10,
 		AutoButtonColor = false,
 	}, nav)
-	make("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
+	make("UICorner", { CornerRadius = UDim.new(0, 7) }, b)
 	b.Activated:Connect(function()
 		activePage = n
 		pageTitle.Text = n
