@@ -1,6 +1,6 @@
 -- CRUX UI for Roblox (LocalScript / client-side interface only)
--- Controls are functional configuration/UI controls. This does not implement live-player cheats,
--- remote interception, executor hooks, or bypass cosmetic ownership.
+-- UI/configuration layer only. Aim and Silent Aim settings are not connected to target-acquisition logic;
+-- no live-player automation, remote interception, executor hooks, or cosmetic ownership bypass is implemented.
 local Players = game:GetService("Players")
 local UIS = game:GetService("UserInputService")
 local TweenService = game:GetService("TweenService")
@@ -27,14 +27,26 @@ local main=make("Frame",{Name="Main",Size=UDim2.fromOffset(820,700),Position=UDi
 local touchDevice = UIS.TouchEnabled and not UIS.KeyboardEnabled
 local mobileToggle
 if touchDevice then
- main.Size = UDim2.new(0.96, 0, 0.88, 0)
- main.Position = UDim2.new(0.02, 0, 0.06, 0)
+ -- Fit the complete desktop layout inside the phone viewport.
+ main.AnchorPoint = Vector2.new(0.5, 0.5)
+ main.Size = UDim2.fromOffset(820, 700)
+ main.Position = UDim2.new(0.5, 0, 0.5, 0)
+ local mobileScale = make("UIScale", {Scale = 0.5}, main)
+ local function fitMobileUI()
+  local viewport = workspace.CurrentCamera and workspace.CurrentCamera.ViewportSize or UIS:GetViewportSize()
+  local sx = math.max(0.35, (viewport.X - 20) / 820)
+  local sy = math.max(0.35, (viewport.Y - 110) / 700)
+  mobileScale.Scale = math.min(sx, sy, 0.72)
+ end
+ fitMobileUI()
+ local camera = workspace.CurrentCamera
+ if camera then camera:GetPropertyChangedSignal("ViewportSize"):Connect(fitMobileUI) end
  mobileToggle = make("TextButton", {
   Name = "MobileToggle", AnchorPoint = Vector2.new(1, 1),
-  Position = UDim2.new(1, -18, 1, -24), Size = UDim2.fromOffset(112, 42),
+  Position = UDim2.new(1, -14, 1, -18), Size = UDim2.fromOffset(104, 38),
   BackgroundColor3 = Color3.fromRGB(12, 12, 12), Text = "CRUX  •  HIDE",
   TextColor3 = Color3.fromRGB(245, 245, 245), Font = Enum.Font.GothamBold,
-  TextSize = 13, AutoButtonColor = true, ZIndex = 100
+  TextSize = 12, AutoButtonColor = true, ZIndex = 100
  }, gui)
  make("UICorner", {CornerRadius = UDim.new(0, 10)}, mobileToggle)
  make("UIStroke", {Color = Color3.fromRGB(75, 75, 75), Thickness = 1}, mobileToggle)
@@ -71,22 +83,49 @@ end
 local function toggle(parent,text,initial,callback)
  local r=row(parent,26); local b=make("TextButton",{Size=UDim2.fromOffset(20,20),Position=UDim2.fromOffset(0,2),BackgroundColor3=initial and theme.accent or theme.field,Text=initial and "✓" or "",TextColor3=Color3.new(0,0,0),Font=Enum.Font.GothamBold,TextSize=13,AutoButtonColor=false},r); make("UICorner",{CornerRadius=UDim.new(0,6)},b)
  local l=label(r,text,12); l.Position=UDim2.fromOffset(29,0); l.Size=UDim2.new(1,-32,1,0)
- local value=initial; b.MouseButton1Click:Connect(function() value=not value; b.BackgroundColor3=value and theme.accent or theme.field; b.Text=value and "✓" or ""; if callback then callback(value) end end)
+ local value=initial; b.Activated:Connect(function() value=not value; b.BackgroundColor3=value and theme.accent or theme.field; b.Text=value and "✓" or ""; if callback then callback(value) end end)
  return function() return value end
 end
 local function dropdown(parent,text,options,initial,callback)
  local wrap=row(parent,53); local l=label(wrap,text,12); l.Size=UDim2.new(1,0,0,18)
  local idx=table.find(options,initial) or 1; local b=make("TextButton",{Position=UDim2.fromOffset(0,20),Size=UDim2.new(1,0,0,30),BackgroundColor3=theme.field,Text=options[idx].."     ﹀",TextColor3=theme.text,Font=Enum.Font.Gotham,TextSize=12,TextXAlignment=Enum.TextXAlignment.Left,AutoButtonColor=false},wrap); make("UICorner",{CornerRadius=UDim.new(0,8)},b)
- b.MouseButton1Click:Connect(function() idx=idx%#options+1; b.Text=options[idx].."     ﹀"; if callback then callback(options[idx]) end end)
+ b.Activated:Connect(function() idx=idx%#options+1; b.Text=options[idx].."     ﹀"; if callback then callback(options[idx]) end end)
 end
 local function slider(parent,text,min,max,initial,suffix,callback)
  local wrap=row(parent,54); local l=label(wrap,text,12); l.Size=UDim2.new(.7,0,0,18); local val=label(wrap,tostring(initial)..(suffix or ""),12); val.Size=UDim2.new(.3,0,0,18); val.Position=UDim2.new(.7,0,0,0); val.TextXAlignment=Enum.TextXAlignment.Right
- local bar=make("Frame",{Position=UDim2.fromOffset(0,25),Size=UDim2.new(1,0,0,18),BackgroundColor3=theme.field,BorderSizePixel=0},wrap); make("UICorner",{CornerRadius=UDim.new(0,7)},bar)
+ local bar=make("Frame",{Position=UDim2.fromOffset(0,25),Size=UDim2.new(1,0,0,18),BackgroundColor3=theme.field,BorderSizePixel=0,Active=true},wrap); make("UICorner",{CornerRadius=UDim.new(0,7)},bar)
  local fill=make("Frame",{Size=UDim2.new((initial-min)/(max-min),0,1,0),BackgroundColor3=theme.accent,BorderSizePixel=0},bar); make("UICorner",{CornerRadius=UDim.new(0,7)},fill)
  local knob=make("TextButton",{Size=UDim2.fromOffset(14,22),AnchorPoint=Vector2.new(.5,.5),Position=UDim2.new((initial-min)/(max-min),0,.5,0),BackgroundColor3=theme.text,Text="",AutoButtonColor=false},bar); make("UICorner",{CornerRadius=UDim.new(0,6)},knob)
- local dragging=false; local value=initial
- local function set(x) local p=math.clamp((x-bar.AbsolutePosition.X)/bar.AbsoluteSize.X,0,1); value=math.floor(min+p*(max-min)+.5); fill.Size=UDim2.new(p,0,1,0); knob.Position=UDim2.new(p,0,.5,0); val.Text=tostring(value)..(suffix or ""); if callback then callback(value) end end
- knob.MouseButton1Down:Connect(function() dragging=true end); UIS.InputChanged:Connect(function(i) if dragging and i.UserInputType==Enum.UserInputType.MouseMovement then set(i.Position.X) end end); UIS.InputEnded:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 then dragging=false end end); bar.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 then set(i.Position.X) end end)
+ local dragging=false; local value=initial; local activeTouch=nil
+ local function set(x)
+  if bar.AbsoluteSize.X <= 0 then return end
+  local p=math.clamp((x-bar.AbsolutePosition.X)/bar.AbsoluteSize.X,0,1)
+  value=math.floor(min+p*(max-min)+0.5)
+  fill.Size=UDim2.new(p,0,1,0)
+  knob.Position=UDim2.new(p,0,.5,0)
+  val.Text=tostring(value)..(suffix or "")
+  if callback then callback(value) end
+ end
+ local function beginDrag(i)
+  if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+   dragging=true
+   activeTouch=(i.UserInputType==Enum.UserInputType.Touch) and i or nil
+   set(i.Position.X)
+  end
+ end
+ bar.InputBegan:Connect(beginDrag)
+ knob.InputBegan:Connect(beginDrag)
+ UIS.InputChanged:Connect(function(i)
+  if not dragging then return end
+  if i.UserInputType==Enum.UserInputType.MouseMovement or (i.UserInputType==Enum.UserInputType.Touch and (activeTouch==nil or i==activeTouch)) then
+   set(i.Position.X)
+  end
+ end)
+ UIS.InputEnded:Connect(function(i)
+  if i.UserInputType==Enum.UserInputType.MouseButton1 or (i.UserInputType==Enum.UserInputType.Touch and (activeTouch==nil or i==activeTouch)) then
+   dragging=false; activeTouch=nil
+  end
+ end)
 end
 local function clearContent() for _,c in ipairs(content:GetChildren()) do c:Destroy() end end
 local function buildCombat()
@@ -105,7 +144,7 @@ local function buildCombat()
   elseif name=="Ragebot" then local a,b=section(left,"Ragebot"); a.Size=UDim2.new(1,0,0,120); toggle(b,"Enable Ragebot",false,function(v) Config.Ragebot.Enabled=v end); label(b,"No live-game automation is attached to this UI.",11,theme.muted).Size=UDim2.new(1,0,0,30)
   else local a,b=section(left,name); a.Size=UDim2.new(1,0,0,130); label(b,"Configuration panel",12,theme.muted).Size=UDim2.new(1,0,0,24) end
  end
- for i,n in ipairs(tabNames) do local b=make("TextButton",{Position=UDim2.new((i-1)/#tabNames,4,0,4),Size=UDim2.new(1/#tabNames,-7,0,40),BackgroundColor3=theme.panel,Text=n,TextColor3=theme.muted,Font=Enum.Font.Gotham,TextSize=11,AutoButtonColor=false},tabs); make("UICorner",{CornerRadius=UDim.new(0,7)},b); tabButtons[n]=b; b.MouseButton1Click:Connect(function() renderTab(n) end) end
+ for i,n in ipairs(tabNames) do local b=make("TextButton",{Position=UDim2.new((i-1)/#tabNames,4,0,4),Size=UDim2.new(1/#tabNames,-7,0,40),BackgroundColor3=theme.panel,Text=n,TextColor3=theme.muted,Font=Enum.Font.Gotham,TextSize=11,AutoButtonColor=false},tabs); make("UICorner",{CornerRadius=UDim.new(0,7)},b); tabButtons[n]=b; b.Activated:Connect(function() renderTab(n) end) end
  renderTab(activeTab)
 end
 local function buildSimplePage(name)
@@ -114,13 +153,25 @@ local function buildSimplePage(name)
  else label(b,"UI settings",12,theme.muted).Size=UDim2.new(1,0,0,24) end
 end
 local pagesNames={"Combat","Visuals","Players","World","Misc","Cosmetics","Settings"}
-for i,n in ipairs(pagesNames) do local b=make("TextButton",{Size=UDim2.new(1,-8,0,54),BackgroundColor3=Color3.fromRGB(0,0,0),Text=n,TextColor3=theme.muted,Font=Enum.Font.GothamSemibold,TextSize=12,AutoButtonColor=false},nav); make("UICorner",{CornerRadius=UDim.new(0,9)},b); b.MouseButton1Click:Connect(function() activePage=n; pageTitle.Text=n; for _,x in ipairs(nav:GetChildren()) do if x:IsA("TextButton") then x.TextColor3=(x==b) and theme.text or theme.muted; x.BackgroundColor3=(x==b) and Color3.fromRGB(25,25,25) or Color3.fromRGB(0,0,0) end end; if n=="Combat" then buildCombat() else buildSimplePage(n) end end); if i==1 then b.TextColor3=theme.text; b.BackgroundColor3=Color3.fromRGB(25,25,25) end end
+for i,n in ipairs(pagesNames) do local b=make("TextButton",{Size=UDim2.new(1,-8,0,54),BackgroundColor3=Color3.fromRGB(0,0,0),Text=n,TextColor3=theme.muted,Font=Enum.Font.GothamSemibold,TextSize=12,AutoButtonColor=false},nav); make("UICorner",{CornerRadius=UDim.new(0,9)},b); b.Activated:Connect(function() activePage=n; pageTitle.Text=n; for _,x in ipairs(nav:GetChildren()) do if x:IsA("TextButton") then x.TextColor3=(x==b) and theme.text or theme.muted; x.BackgroundColor3=(x==b) and Color3.fromRGB(25,25,25) or Color3.fromRGB(0,0,0) end end; if n=="Combat" then buildCombat() else buildSimplePage(n) end end); if i==1 then b.TextColor3=theme.text; b.BackgroundColor3=Color3.fromRGB(25,25,25) end end
 buildCombat()
 -- Drag window by header
 local dragging,dragStart,startPos=false,nil,nil
-header.InputBegan:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 then dragging=true; dragStart=i.Position; startPos=main.Position end end)
-UIS.InputChanged:Connect(function(i) if dragging and i.UserInputType==Enum.UserInputType.MouseMovement then local d=i.Position-dragStart; main.Position=UDim2.new(startPos.X.Scale,startPos.X.Offset+d.X,startPos.Y.Scale,startPos.Y.Offset+d.Y) end end)
-UIS.InputEnded:Connect(function(i) if i.UserInputType==Enum.UserInputType.MouseButton1 then dragging=false end end)
+local dragInput=nil
+header.InputBegan:Connect(function(i)
+ if i.UserInputType==Enum.UserInputType.MouseButton1 or i.UserInputType==Enum.UserInputType.Touch then
+  dragging=true; dragInput=i; dragStart=i.Position; startPos=main.Position
+ end
+end)
+UIS.InputChanged:Connect(function(i)
+ if dragging and (i.UserInputType==Enum.UserInputType.MouseMovement or (i.UserInputType==Enum.UserInputType.Touch and i==dragInput)) then
+  local d=i.Position-dragStart
+  main.Position=UDim2.new(startPos.X.Scale,startPos.X.Offset+d.X,startPos.Y.Scale,startPos.Y.Offset+d.Y)
+ end
+end)
+UIS.InputEnded:Connect(function(i)
+ if i.UserInputType==Enum.UserInputType.MouseButton1 or (i.UserInputType==Enum.UserInputType.Touch and i==dragInput) then dragging=false; dragInput=nil end
+end)
 UIS.InputBegan:Connect(function(i,gp)
  if not touchDevice and not gp and i.KeyCode == Enum.KeyCode.RightShift then
   main.Visible = not main.Visible
