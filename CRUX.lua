@@ -1,4 +1,4 @@
--- CRUX Integrated Script (Compact Mobile UI + Scale Slider & Presets + Resizable UI + Mobile Toggle + Ragebot/VoidSpam/Desync/CamLock + Aimbot/SilentAim/Fastshot/Cosmetics + Unload + Config Manager)
+-- CRUX Integrated Script (Compact Mobile UI + Scale Slider & Presets + Resizable UI + Mobile Toggle + Head-Lock Ragebot + Immunity Check + VoidSpam/Desync/CamLock + Aimbot/SilentAim/Fastshot/Cosmetics + Unload + Config Manager)
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -43,7 +43,7 @@ local Config = {
 		Distance = 1000,
 		Targeting = "Closest",
 		Part = "Head",
-		Checks = { Katana = true, Shield = true, Visible = true },
+		Checks = { Katana = true, Shield = true, Visible = true, Immunity = true },
 		Rules = "Not Reloading",
 		Smoothness = 12,
 	},
@@ -53,6 +53,7 @@ local Config = {
 		FOV = 180,
 		HitChance = 100,
 		WallCheck = true,
+		ImmunityCheck = true,
 		StickyTarget = true,
 		MaxHitDistance = 350,
 		MaxAngle = 30,
@@ -66,11 +67,16 @@ local Config = {
 	},
 	Ragebot = {
 		Enabled = false,
+		ImmunityCheck = true,
 		VoidSpam = false,
 		CamLock = true,
 		Desync = false,
 		ProjTP = true,
-		Fov = 250,
+		FovCheck = false,
+		Fov = 360,
+		HeadOffsetY = 0.15,
+		OriginDropY = 5,
+		FireInterval = 0.04,
 		TeamCheck = true,
 		VoidY = -100,
 		VoidXZ = 30,
@@ -179,6 +185,116 @@ end
 local function isAliveCharacter(character)
 	local hum = getHumanoid(character)
 	return hum ~= nil and hum.Health > 0 and character:FindFirstChild("HumanoidRootPart") ~= nil
+end
+
+local function hasTruthyImmuneField(tbl)
+	if type(tbl) ~= "table" then
+		return false
+	end
+	local keys = {
+		"Immune", "IsImmune", "Immunity", "Invulnerable", "IsInvulnerable",
+		"SpawnProtection", "HasSpawnProtection", "Protected", "GodMode", "Invincible",
+	}
+	for _, k in ipairs(keys) do
+		local ok, val = pcall(function()
+			if type(tbl.Get) == "function" then
+				local gOk, gVal = pcall(tbl.Get, tbl, k)
+				if gOk and gVal ~= nil then
+					return gVal
+				end
+			end
+			return rawget(tbl, k) or tbl[k]
+		end)
+		if ok and (val == true or (type(val) == "number" and val > 0)) then
+			return true
+		end
+	end
+	return false
+end
+
+local function isImmuneCharacter(character)
+	if not character then
+		return false
+	end
+
+	-- 1. ForceField 및 면역 관련 인스턴스/BoolValue 체크
+	if character:FindFirstChildOfClass("ForceField") then
+		return true
+	end
+	local hrp = character:FindFirstChild("HumanoidRootPart")
+	if hrp and hrp:FindFirstChildOfClass("ForceField") then
+		return true
+	end
+
+	for _, child in ipairs(character:GetChildren()) do
+		local lname = child.Name:lower()
+		if child:IsA("ForceField") then
+			return true
+		end
+		if child:IsA("BoolValue") and child.Value == true then
+			if lname:find("immun", 1, true)
+				or lname:find("invuln", 1, true)
+				or lname:find("protect", 1, true)
+				or lname:find("spawn", 1, true)
+				or lname:find("god", 1, true) then
+				return true
+			end
+		end
+		if (child:IsA("BillboardGui") or child:IsA("SurfaceGui") or child:IsA("Highlight"))
+			and (lname:find("immun", 1, true) or lname:find("shield", 1, true) or lname:find("protect", 1, true)) then
+			if child:IsA("Highlight") then
+				if child.Enabled ~= false then
+					return true
+				end
+			elseif child.Enabled ~= false then
+				return true
+			end
+		end
+	end
+
+	-- 2. 캐릭터/플레이어 Attribute 체크
+	local plr = Players:GetPlayerFromCharacter(character)
+	local attrKeys = {
+		"Immune", "IsImmune", "Immunity", "Invulnerable", "IsInvulnerable",
+		"SpawnProtection", "Protected", "GodMode", "Invincible",
+	}
+	for _, key in ipairs(attrKeys) do
+		local cAttr = character:GetAttribute(key)
+		if cAttr == true or (type(cAttr) == "number" and cAttr > 0) then
+			return true
+		end
+		if plr then
+			local pAttr = plr:GetAttribute(key)
+			if pAttr == true or (type(pAttr) == "number" and pAttr > 0) then
+				return true
+			end
+		end
+	end
+
+	-- 3. Fighter / Dueler 상태 테이블 체크
+	if plr then
+		if FighterController and type(FighterController.GetFighter) == "function" then
+			local ok, fighter = pcall(FighterController.GetFighter, FighterController, plr)
+			if ok and fighter then
+				if hasTruthyImmuneField(fighter) or hasTruthyImmuneField(fighter.Data) or hasTruthyImmuneField(fighter.State) then
+					return true
+				end
+			end
+		end
+		if DuelController and type(DuelController.GetDuel) == "function" then
+			local dOk, duel = pcall(DuelController.GetDuel, DuelController, LocalPlayer)
+			if dOk and duel and type(duel.GetDueler) == "function" then
+				local pOk, dueler = pcall(duel.GetDueler, duel, plr)
+				if pOk and dueler then
+					if hasTruthyImmuneField(dueler) or hasTruthyImmuneField(dueler.Data) or hasTruthyImmuneField(dueler.State) then
+						return true
+					end
+				end
+			end
+		end
+	end
+
+	return false
 end
 
 local function getLocalDuel()
@@ -297,7 +413,9 @@ local function findAimbotTarget()
 
 	if Config.Aimbot.Type == "Sticky" and AimbotState.LockedPlayer then
 		local lpChar = AimbotState.LockedPlayer.Character
-		if isEnemyPlayer(AimbotState.LockedPlayer) and isAliveCharacter(lpChar) then
+		if isEnemyPlayer(AimbotState.LockedPlayer)
+			and isAliveCharacter(lpChar)
+			and (not Config.Aimbot.Checks.Immunity or not isImmuneCharacter(lpChar)) then
 			local part = lpChar:FindFirstChild(partName) or lpChar:FindFirstChild("HumanoidRootPart")
 			if part and part:IsA("BasePart") then
 				local dist = (part.Position - Camera.CFrame.Position).Magnitude
@@ -320,7 +438,7 @@ local function findAimbotTarget()
 				end
 			end
 			local char = plr.Character
-			if isAliveCharacter(char) then
+			if isAliveCharacter(char) and (not Config.Aimbot.Checks.Immunity or not isImmuneCharacter(char)) then
 				local hum = getHumanoid(char)
 				local part = char:FindFirstChild(partName) or char:FindFirstChild("HumanoidRootPart")
 				if hum and part and part:IsA("BasePart") then
@@ -466,6 +584,9 @@ local function SA_BestPartForCharacter(character)
 	if not character then
 		return nil
 	end
+	if Config.SilentAim.ImmunityCheck and isImmuneCharacter(character) then
+		return nil
+	end
 	Camera = Workspace.CurrentCamera
 	if not Camera then
 		return nil
@@ -534,6 +655,9 @@ local function SA_FindBestTarget()
 	end
 
 	for _, model in ipairs(SA_State.Cached) do
+		if Config.SilentAim.ImmunityCheck and isImmuneCharacter(model) then
+			continue
+		end
 		local hum = getHumanoid(model)
 		if hum and hum.Health > 0 then
 			for _, name in ipairs({ "Head", "UpperTorso", "HumanoidRootPart" }) do
@@ -573,12 +697,15 @@ local function SA_AcquireTarget(forceFresh)
 	end
 
 	if not forceFresh and SA_State.LastPart and SA_State.LastPart.Parent and Config.SilentAim.StickyTarget then
-		local screenDistance, worldDistance = SA_GetPartMetrics(SA_State.LastPart)
-		if screenDistance and worldDistance <= Config.SilentAim.MaxHitDistance and screenDistance <= Config.SilentAim.FOV * 1.2 then
-			if SA_State.LastTarget then
-				env.__SA_Shot = { Pos = SA_State.LastTarget, T = tick() }
-				env.__SA_Lock = true
-				return SA_State.LastTarget, SA_State.LastPart
+		local char = SA_State.LastPart.Parent
+		if not (Config.SilentAim.ImmunityCheck and isImmuneCharacter(char)) then
+			local screenDistance, worldDistance = SA_GetPartMetrics(SA_State.LastPart)
+			if screenDistance and worldDistance <= Config.SilentAim.MaxHitDistance and screenDistance <= Config.SilentAim.FOV * 1.2 then
+				if SA_State.LastTarget then
+					env.__SA_Shot = { Pos = SA_State.LastTarget, T = tick() }
+					env.__SA_Lock = true
+					return SA_State.LastTarget, SA_State.LastPart
+				end
 			end
 		end
 	end
@@ -821,7 +948,7 @@ local function setFastshot(enabled)
 end
 
 -- ============================================================================
--- 4. RAGEBOT + VOID SPAM + DESYNC + CAM LOCK MODULE (Extracted from ㅁㅇ.txt)
+-- 4. RAGEBOT + IMMUNITY CHECK + VOID SPAM + DESYNC + CAM LOCK MODULE
 -- ============================================================================
 local _rbUseItemRemote = nil
 local _rbSsEnum = nil
@@ -834,10 +961,8 @@ pcall(function()
 		_rbUseItemRemote = fighterRem:FindFirstChild("UseItem")
 	end
 	local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
-	if scripts then
-		if not _rbFighterCtrl then
-			_rbFighterCtrl = safeRequire(scripts:FindFirstChild("Controllers") and scripts.Controllers:FindFirstChild("FighterController"))
-		end
+	if scripts and not _rbFighterCtrl then
+		_rbFighterCtrl = safeRequire(scripts:FindFirstChild("Controllers") and scripts.Controllers:FindFirstChild("FighterController"))
 	end
 	local repMods = ReplicatedStorage:FindFirstChild("Modules")
 	local enumLib = safeRequire(repMods and repMods:FindFirstChild("EnumLibrary"))
@@ -847,32 +972,52 @@ pcall(function()
 end)
 
 local function _rbGetEquippedObjId()
-	if not _rbFighterCtrl then return nil end
-	local lf = _rbFighterCtrl.LocalFighter
-	if not lf then return nil end
-	local item = lf.EquippedItem
-	if not item then return nil end
-	local ok, id = pcall(function() return item:Get("ObjectID") end)
-	if ok and id then return id end
-	ok, id = pcall(function() return item.Data and item.Data.ObjectID end)
-	return ok and id or nil
+	if _rbFighterCtrl then
+		local lf = _rbFighterCtrl.LocalFighter
+		local item = lf and lf.EquippedItem
+		if item then
+			local ok, id = pcall(function() return item:Get("ObjectID") end)
+			if ok and id then return id end
+			ok, id = pcall(function() return item.Data and item.Data.ObjectID end)
+			if ok and id then return id end
+		end
+	end
+	local char = LocalPlayer.Character
+	if char then
+		local tool = char:FindFirstChildOfClass("Tool")
+		if tool then
+			local attrId = tool:GetAttribute("ObjectID")
+			if attrId then return attrId end
+		end
+	end
+	return nil
 end
 
-local function _rbBuildShotData(originPos, targetPart)
-	local targetPos = targetPart.Position
+local function _rbGetHeadAimPoint(headPart)
+	if not headPart or not headPart:IsA("BasePart") then
+		return nil
+	end
+	local offsetY = Config.Ragebot.HeadOffsetY or 0.15
+	local vel = headPart.AssemblyLinearVelocity
+	local lead = (vel.Magnitude > 1.5) and (vel * 0.045) or Vector3.zero
+	return headPart.Position + Vector3.new(0, offsetY, 0) + lead
+end
+
+local function _rbBuildShotData(originPos, headPart, aimPoint)
+	local targetPos = aimPoint or headPart.Position
 	local lookCF = CFrame.lookAt(originPos, targetPos)
 	local lX, lY, lZ = lookCF:ToOrientation()
 	local originStruct = {
 		[utf8.char(0)] = originPos.X, [utf8.char(1)] = originPos.Y, [utf8.char(2)] = originPos.Z,
 		[utf8.char(3)] = lX, [utf8.char(4)] = lY, [utf8.char(5)] = lZ,
 	}
-	local relCF = targetPart.CFrame:ToObjectSpace(CFrame.new(targetPos))
+	local relCF = headPart.CFrame:ToObjectSpace(CFrame.new(targetPos))
 	local rX, rY, rZ = relCF:ToOrientation()
 	return {
 		[utf8.char(1)] = {
 			[utf8.char(0)] = originStruct,
 			[utf8.char(1)] = originStruct,
-			[utf8.char(2)] = targetPart,
+			[utf8.char(2)] = headPart,
 			[utf8.char(3)] = {
 				[utf8.char(0)] = relCF.X, [utf8.char(1)] = relCF.Y, [utf8.char(2)] = relCF.Z,
 				[utf8.char(3)] = rX, [utf8.char(4)] = rY, [utf8.char(5)] = rZ,
@@ -888,7 +1033,27 @@ local function _rbIsValidEnemy(plr)
 	if Config.Ragebot.TeamCheck and not isEnemyPlayer(plr) then
 		return false
 	end
+	if Config.Ragebot.ImmunityCheck and isImmuneCharacter(plr.Character) then
+		return false
+	end
 	return true
+end
+
+local function _rbIsWithinFov(worldPos)
+	if not Config.Ragebot.FovCheck then
+		return true
+	end
+	Camera = Workspace.CurrentCamera
+	if not Camera then
+		return true
+	end
+	local vp = Camera.ViewportSize
+	local center = Vector2.new(vp.X * 0.5, vp.Y * 0.5)
+	local sp, vis = Camera:WorldToViewportPoint(worldPos)
+	if not vis or sp.Z <= 0 then
+		return false
+	end
+	return (Vector2.new(sp.X, sp.Y) - center).Magnitude <= (Config.Ragebot.Fov or 360)
 end
 
 local function _rbPickClosestToMouse()
@@ -898,10 +1063,9 @@ local function _rbPickClosestToMouse()
 	local best, bestD = nil, math.huge
 	for _, p in ipairs(Players:GetPlayers()) do
 		if not _rbIsValidEnemy(p) then continue end
-		local char = p.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if not hrp then continue end
-		local sp, vis = Camera:WorldToViewportPoint(hrp.Position)
+		local head = p.Character and (p.Character:FindFirstChild("Head") or p.Character:FindFirstChild("HumanoidRootPart"))
+		if not head then continue end
+		local sp, vis = Camera:WorldToViewportPoint(head.Position)
 		if not vis then continue end
 		local d = (mpos - Vector2.new(sp.X, sp.Y)).Magnitude
 		if d < bestD then
@@ -974,7 +1138,7 @@ local function setDesync(enabled)
 	end
 end
 
--- Projectile TP (_startPTP)
+-- Projectile TP (_startPTP -> Head Target, Skipping Immune Targets)
 local _ptpActive = false
 local _ptpHooks = {}
 local _ptpAttached = setmetatable({}, { __mode = "k" })
@@ -1009,9 +1173,10 @@ local function _ptpAttach(part)
 		while _ptpActive and part and part.Parent do
 			local head = _ptpGetTarget()
 			if head and head.Parent then
+				local aimPos = _rbGetHeadAimPoint(head) or head.Position
 				part.AssemblyLinearVelocity = Vector3.zero
 				part.AssemblyAngularVelocity = Vector3.zero
-				part.CFrame = head.CFrame
+				part.CFrame = CFrame.new(aimPos)
 			end
 			RunService.Heartbeat:Wait()
 		end
@@ -1122,7 +1287,7 @@ local function setVoidCamLock(enabled)
 	_applyVoidSpamAndCamLock()
 end
 
--- Ragebot Loop
+-- Ragebot Head-Hit Loop (With Immunity Check)
 local _rageConn = nil
 local _rageFovCircle = nil
 pcall(function()
@@ -1135,6 +1300,25 @@ pcall(function()
 		_rageFovCircle.Filled = false
 	end
 end)
+
+local function _collectHeadTargets(myPos)
+	local maxDist = Config.Ragebot.MaxDistance or 1000
+	local targets = {}
+	for _, p in ipairs(Players:GetPlayers()) do
+		if not _rbIsValidEnemy(p) then continue end
+		local char = p.Character
+		local targetHead = char and (char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
+		if not targetHead or not targetHead:IsA("BasePart") then continue end
+		local dist = (targetHead.Position - myPos).Magnitude
+		if dist > maxDist then continue end
+		if not _rbIsWithinFov(targetHead.Position) then continue end
+		table.insert(targets, { head = targetHead, dist = dist })
+	end
+	table.sort(targets, function(a, b)
+		return a.dist < b.dist
+	end)
+	return targets
+end
 
 local function setRagebot(enabled)
 	Config.Ragebot.Enabled = enabled == true
@@ -1155,15 +1339,22 @@ local function setRagebot(enabled)
 	local vp = Camera and Camera.ViewportSize or Vector2.new(1280, 720)
 	if _rageFovCircle then
 		_rageFovCircle.Position = Vector2.new(vp.X / 2, vp.Y / 2)
-		_rageFovCircle.Radius = Config.Ragebot.Fov or 250
-		_rageFovCircle.Visible = true
+		_rageFovCircle.Radius = Config.Ragebot.Fov or 360
+		_rageFovCircle.Visible = Config.Ragebot.FovCheck == true
 	end
 
 	local _cachedObjId = nil
+	local _lastShotClock = 0
 	_rageConn = RunService.Heartbeat:Connect(function()
 		if not Config.Ragebot.Enabled then
 			return
 		end
+		local now = os.clock()
+		local interval = math.max(0.01, Config.Ragebot.FireInterval or 0.04)
+		if now - _lastShotClock < interval then
+			return
+		end
+
 		local myHRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
 		if not myHRP then return end
 
@@ -1175,17 +1366,16 @@ local function setRagebot(enabled)
 		end
 		if not objId or not _rbUseItemRemote or not _rbSsEnum then return end
 
-		for _, p in ipairs(Players:GetPlayers()) do
-			if not _rbIsValidEnemy(p) then continue end
-			local char = p.Character
-			local targetHead = char and char:FindFirstChild("Head")
-			if not targetHead then continue end
-			if (targetHead.Position - myHRP.Position).Magnitude > (Config.Ragebot.MaxDistance or 1000) then
-				continue
-			end
+		local headTargets = _collectHeadTargets(myHRP.Position)
+		if #headTargets == 0 then return end
 
-			local wbOrigin = targetHead.Position - Vector3.new(0, 5, 0)
-			local shotData = _rbBuildShotData(wbOrigin, targetHead)
+		_lastShotClock = now
+		local dropY = Config.Ragebot.OriginDropY or 5
+		for _, entry in ipairs(headTargets) do
+			local targetHead = entry.head
+			local aimPos = _rbGetHeadAimPoint(targetHead) or targetHead.Position
+			local wbOrigin = aimPos - Vector3.new(0, dropY, 0)
+			local shotData = _rbBuildShotData(wbOrigin, targetHead, aimPos)
 			pcall(function()
 				_rbUseItemRemote:FireServer(objId, _rbSsEnum, shotData, nil)
 			end)
@@ -1660,6 +1850,9 @@ local function updateESP()
 				local details = {}
 				if humanoid then
 					details[#details + 1] = "HP " .. math.floor(humanoid.Health + 0.5)
+				end
+				if isImmuneCharacter(character) then
+					details[#details + 1] = "IMMUNE"
 				end
 				local weapon = getEquippedWeaponName(plr)
 				if weapon ~= "" then
@@ -2336,7 +2529,7 @@ local function buildCombat()
 		}, cards)
 
 		if name == "Aimbot" then
-			cards.Size = UDim2.new(1, -6, 0, 500)
+			cards.Size = UDim2.new(1, -6, 0, 520)
 			local a, ab = section(left, "Aimbot")
 			a.Size = UDim2.new(1, 0, 0, 210)
 			toggle(ab, "Enable Aimbot", Config.Aimbot.Enabled, function(v)
@@ -2357,7 +2550,7 @@ local function buildCombat()
 
 			local t, tb = section(left, "Targeting")
 			t.Position = UDim2.fromOffset(0, 218)
-			t.Size = UDim2.new(1, 0, 0, 250)
+			t.Size = UDim2.new(1, 0, 0, 280)
 			dropdown(tb, "Targeting", { "Closest", "Lowest Health" }, Config.Aimbot.Targeting, function(v)
 				Config.Aimbot.Targeting = v
 			end)
@@ -2366,6 +2559,9 @@ local function buildCombat()
 			end)
 			toggle(tb, "Visible Check", Config.Aimbot.Checks.Visible, function(v)
 				Config.Aimbot.Checks.Visible = v
+			end)
+			toggle(tb, "Immunity Check", Config.Aimbot.Checks.Immunity, function(v)
+				Config.Aimbot.Checks.Immunity = v
 			end)
 			toggle(tb, "Skip Katana/Shield", Config.Aimbot.Checks.Katana, function(v)
 				Config.Aimbot.Checks.Katana = v
@@ -2384,9 +2580,9 @@ local function buildCombat()
 			slider(fb, "Speed", 1, 20, Config.FOV.Speed, " rps", function(v) Config.FOV.Speed = v end)
 
 		elseif name == "Silent Aim" then
-			cards.Size = UDim2.new(1, -6, 0, 380)
+			cards.Size = UDim2.new(1, -6, 0, 410)
 			local a, b = section(left, "Silent Aim Settings")
-			a.Size = UDim2.new(1, 0, 0, 325)
+			a.Size = UDim2.new(1, 0, 0, 355)
 			toggle(b, "Enable Silent Aim", Config.SilentAim.Enabled, function(v)
 				Config.SilentAim.Enabled = v
 				if not v and SA_FOVCircle then
@@ -2401,6 +2597,9 @@ local function buildCombat()
 			end)
 			toggle(b, "Wall Check", Config.SilentAim.WallCheck, function(v)
 				Config.SilentAim.WallCheck = v
+			end)
+			toggle(b, "Immunity Check", Config.SilentAim.ImmunityCheck, function(v)
+				Config.SilentAim.ImmunityCheck = v
 			end)
 			toggle(b, "Sticky Target", Config.SilentAim.StickyTarget, function(v)
 				Config.SilentAim.StickyTarget = v
@@ -2430,11 +2629,20 @@ local function buildCombat()
 			label(b, "Modifies ItemLibrary spread, recoil, and cooldown values (GameId 6035872082) and restores backups when toggled off.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 56)
 
 		elseif name == "Ragebot" then
-			cards.Size = UDim2.new(1, -6, 0, 520)
-			local a, b = section(left, "Ragebot & Void Spam")
-			a.Size = UDim2.new(1, 0, 0, 465)
-			toggle(b, "Enable Ragebot", Config.Ragebot.Enabled, function(v)
+			cards.Size = UDim2.new(1, -6, 0, 590)
+			local a, b = section(left, "Head Ragebot & Void Spam")
+			a.Size = UDim2.new(1, 0, 0, 550)
+			toggle(b, "Enable Head Ragebot", Config.Ragebot.Enabled, function(v)
 				setRagebot(v)
+			end)
+			toggle(b, "Immunity Check", Config.Ragebot.ImmunityCheck, function(v)
+				Config.Ragebot.ImmunityCheck = v
+			end)
+			toggle(b, "FOV Filter", Config.Ragebot.FovCheck, function(v)
+				Config.Ragebot.FovCheck = v
+				if _rageFovCircle then
+					_rageFovCircle.Visible = Config.Ragebot.Enabled and v and main.Visible
+				end
 			end)
 			toggle(b, "Void Spam", Config.Ragebot.VoidSpam, function(v)
 				setVoidSpam(v)
@@ -2445,7 +2653,7 @@ local function buildCombat()
 			toggle(b, "Desync", Config.Ragebot.Desync, function(v)
 				setDesync(v)
 			end)
-			toggle(b, "Projectile TP", Config.Ragebot.ProjTP, function(v)
+			toggle(b, "Projectile TP (Head)", Config.Ragebot.ProjTP, function(v)
 				Config.Ragebot.ProjTP = v
 				if Config.Ragebot.Enabled then
 					_startPTP(v)
@@ -2454,7 +2662,7 @@ local function buildCombat()
 			toggle(b, "Team Check", Config.Ragebot.TeamCheck, function(v)
 				Config.Ragebot.TeamCheck = v
 			end)
-			slider(b, "Ragebot FOV", 5, 500, Config.Ragebot.Fov, " px", function(v)
+			slider(b, "Ragebot FOV", 10, 600, Config.Ragebot.Fov, " px", function(v)
 				Config.Ragebot.Fov = v
 				if _rageFovCircle then
 					_rageFovCircle.Radius = v
@@ -2464,8 +2672,14 @@ local function buildCombat()
 				Config.Ragebot.VoidY = -math.abs(v)
 			end)
 
-			local rCard, rb = section(right, "Ragebot Range & Void XZ")
-			rCard.Size = UDim2.new(1, 0, 0, 195)
+			local rCard, rb = section(right, "Head Hit Tuning & Range")
+			rCard.Size = UDim2.new(1, 0, 0, 320)
+			slider(rb, "Head Aim Offset (x10)", -10, 10, math.floor((Config.Ragebot.HeadOffsetY or 0.15) * 10 + 0.5), "", function(v)
+				Config.Ragebot.HeadOffsetY = v / 10
+			end)
+			slider(rb, "Fire Interval (ms)", 10, 250, math.floor((Config.Ragebot.FireInterval or 0.04) * 1000 + 0.5), " ms", function(v)
+				Config.Ragebot.FireInterval = math.max(0.01, v / 1000)
+			end)
 			slider(rb, "Void XZ Spread", 0, 120, Config.Ragebot.VoidXZ, " studs", function(v)
 				Config.Ragebot.VoidXZ = v
 			end)
@@ -2837,8 +3051,8 @@ trackConn(RunService.RenderStepped:Connect(function(dt)
 	if _rageFovCircle then
 		local vp = Camera.ViewportSize
 		_rageFovCircle.Position = Vector2.new(vp.X / 2, vp.Y / 2)
-		_rageFovCircle.Radius = Config.Ragebot.Fov or 250
-		_rageFovCircle.Visible = Config.Ragebot.Enabled and main.Visible
+		_rageFovCircle.Radius = Config.Ragebot.Fov or 360
+		_rageFovCircle.Visible = Config.Ragebot.Enabled and Config.Ragebot.FovCheck and main.Visible
 	end
 
 	if SA_FOVCircle then
