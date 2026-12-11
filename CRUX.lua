@@ -1,109 +1,22 @@
--- CRUX Integrated Script (Compact Mobile UI + Scale Slider & Presets + Resizable UI + Mobile Toggle + Head-Lock Ragebot + Immunity Check + VoidSpam/Desync/CamLock + Aimbot/SilentAim/Fastshot/Cosmetics + Unload + Config Manager)
-
+-- ============================================================================
+-- 1. SERVICES, ENVIRONMENT & BASE CONFIG
+-- ============================================================================
 local Players = game:GetService("Players")
-local Workspace = game:GetService("Workspace")
-local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
-local CollectionService = game:GetService("CollectionService")
-local TweenService = game:GetService("TweenService")
-local VirtualInputManager = game:GetService("VirtualInputManager")
+local Workspace = game:GetService("Workspace")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local HttpService = game:GetService("HttpService")
 
-local LocalPlayer = Players.LocalPlayer or Players.PlayerAdded:Wait()
+local LocalPlayer = Players.LocalPlayer
 local playerGui = LocalPlayer:WaitForChild("PlayerGui")
 local Camera = Workspace.CurrentCamera
-local env = (getgenv and getgenv()) or _G
+local isMobile = UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 
+local env = (getgenv and getgenv()) or _G
 if type(env.CRUX_Cleanup) == "function" then
 	pcall(env.CRUX_Cleanup)
 end
-if type(env.AxonicRivalsCleanup) == "function" then
-	pcall(env.AxonicRivalsCleanup)
-end
-if type(env.RivalsCosmeticsCleanup) == "function" then
-	pcall(env.RivalsCosmeticsCleanup)
-end
-
-local old = playerGui:FindFirstChild("CRUX")
-if old then
-	old:Destroy()
-end
-
-local isMobile = UserInputService.TouchEnabled
-local vpInit = Camera and Camera.ViewportSize or Vector2.new(1280, 720)
-local defaultW = isMobile and math.clamp(math.floor(vpInit.X * 0.54), 260, 390) or 720
-local defaultH = isMobile and math.clamp(math.floor(vpInit.Y * 0.58), 165, 260) or 600
-
-local Config = {
-	Aimbot = {
-		Enabled = false,
-		Type = "Sticky",
-		Delay = 0,
-		Distance = 1000,
-		Targeting = "Closest",
-		Part = "Head",
-		Checks = { Katana = true, Shield = true, Visible = true, Immunity = true },
-		Rules = "Not Reloading",
-		Smoothness = 12,
-	},
-	SilentAim = {
-		Enabled = false,
-		Part = "Smart",
-		FOV = 180,
-		HitChance = 100,
-		WallCheck = true,
-		ImmunityCheck = true,
-		StickyTarget = true,
-		MaxHitDistance = 350,
-		MaxAngle = 30,
-		Prediction = 0.06,
-		ShowFOV = true,
-		ESP = false,
-	},
-	Fastshot = {
-		Enabled = false,
-		Applied = false,
-	},
-	Ragebot = {
-		Enabled = false,
-		ImmunityCheck = true,
-		VoidSpam = false,
-		CamLock = true,
-		Desync = false,
-		ProjTP = true,
-		FovCheck = false,
-		Fov = 360,
-		HeadOffsetY = 0.15,
-		OriginDropY = 5,
-		FireInterval = 0.04,
-		TeamCheck = true,
-		VoidY = -100,
-		VoidXZ = 30,
-		MaxDistance = 1000,
-	},
-	FOV = {
-		Show = true,
-		Outline = false,
-		Fill = false,
-		Radius = 150,
-		Thickness = 1,
-		Animation = false,
-		Rotation = 0,
-		Speed = 1,
-	},
-	Cosmetics = {
-		UnlockAll = false,
-	},
-	UI = {
-		Width = defaultW,
-		Height = defaultH,
-		MinWidth = 220,
-		MinHeight = 140,
-		ScalePercent = isMobile and 52 or 100,
-		MobileButtonPos = "BottomRight", -- "BottomRight" | "BottomLeft" | "TopRight" | "TopLeft" | "Hidden"
-	},
-}
 
 local Connections = {}
 local function trackConn(conn)
@@ -113,33 +26,22 @@ local function trackConn(conn)
 	return conn
 end
 
-local function safeRequire(instance)
-	if not instance then
-		return nil
+local function deepCopy(orig)
+	if type(orig) ~= "table" then
+		return orig
 	end
-	local ok, result = pcall(require, instance)
-	if ok then
-		return result
+	local copy = {}
+	for k, v in pairs(orig) do
+		copy[k] = deepCopy(v)
 	end
-	return nil
+	return copy
 end
 
-local function deepCopy(val)
-	if type(val) ~= "table" then
-		return val
-	end
-	local out = {}
-	for k, v in pairs(val) do
-		out[deepCopy(k)] = deepCopy(v)
-	end
-	return out
-end
-
-local function mergeTable(target, source)
-	if type(target) ~= "table" or type(source) ~= "table" then
+local function mergeTable(target, src)
+	if type(target) ~= "table" or type(src) ~= "table" then
 		return
 	end
-	for k, v in pairs(source) do
+	for k, v in pairs(src) do
 		if type(v) == "table" and type(target[k]) == "table" then
 			mergeTable(target[k], v)
 		else
@@ -148,251 +50,150 @@ local function mergeTable(target, source)
 	end
 end
 
+local Config = {
+	UI = {
+		Width = isMobile and 430 or 540,
+		Height = isMobile and 280 or 360,
+		MinWidth = 320,
+		MinHeight = 200,
+		ScalePercent = isMobile and 52 or 100,
+		MobileButtonPos = "BottomRight",
+	},
+	Aimbot = {
+		Enabled = false,
+		Type = "Camera",
+		Smoothness = 12,
+		Distance = 500,
+		Targeting = "Closest",
+		Part = "Head",
+		Checks = {
+			Visible = false,
+			Immunity = true,
+			Katana = false,
+			Shield = false,
+		},
+	},
+	FOV = {
+		Show = false,
+		Outline = true,
+		Fill = false,
+		Radius = 120,
+		Thickness = 1,
+		Animation = false,
+		Rotation = 0,
+		Speed = 1,
+	},
+	SilentAim = {
+		Enabled = false,
+		Part = "Smart",
+		HitChance = 100,
+		WallCheck = false,
+		ImmunityCheck = true,
+		StickyTarget = true,
+		ESP = false,
+		ShowFOV = false,
+		FOV = 140,
+		MaxHitDistance = 600,
+	},
+	Fastshot = {
+		Enabled = false,
+	},
+	Ragebot = {
+		Enabled = false,
+		ImmunityCheck = true,
+		FovCheck = false,
+		Fov = 360,
+		FireInterval = 0.04,
+		HeadOffsetY = 0.15,
+		OriginDropY = 5,
+		MaxDistance = 1000,
+		TeamCheck = true,
+		VoidSpam = false,
+		VoidY = -100,
+		VoidXZ = 30,
+		CamLock = false,
+		Desync = false,
+		ProjTP = false,
+	},
+	Visuals = {
+		DemonAura = false,
+	},
+	Cosmetics = {
+		UnlockAll = false,
+	},
+}
+
 -- ============================================================================
--- SHARED GAME HELPERS
+-- 2. CHARACTER & TARGET HELPERS
 -- ============================================================================
-local FighterController = nil
-local DuelController = nil
-local Utility = nil
-local GunModule = nil
-
-pcall(function()
-	local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
-	if scripts then
-		local controllers = scripts:FindFirstChild("Controllers")
-		if controllers then
-			FighterController = safeRequire(controllers:FindFirstChild("FighterController"))
-			DuelController = safeRequire(controllers:FindFirstChild("DuelController"))
-		end
-		local modules = scripts:FindFirstChild("Modules")
-		if modules then
-			local itemTypes = modules:FindFirstChild("ItemTypes")
-			if itemTypes then
-				GunModule = safeRequire(itemTypes:FindFirstChild("Gun"))
-			end
-		end
-	end
-	local repModules = ReplicatedStorage:FindFirstChild("Modules")
-	if repModules then
-		Utility = safeRequire(repModules:FindFirstChild("Utility"))
-	end
-end)
-
-local function getHumanoid(character)
-	return character and character:FindFirstChildOfClass("Humanoid") or nil
+local function getHumanoid(char)
+	return char and char:FindFirstChildOfClass("Humanoid")
 end
 
-local function isAliveCharacter(character)
-	local hum = getHumanoid(character)
-	return hum ~= nil and hum.Health > 0 and character:FindFirstChild("HumanoidRootPart") ~= nil
-end
-
-local function hasTruthyImmuneField(tbl)
-	if type(tbl) ~= "table" then
-		return false
-	end
-	local keys = {
-		"Immune", "IsImmune", "Immunity", "Invulnerable", "IsInvulnerable",
-		"SpawnProtection", "HasSpawnProtection", "Protected", "GodMode", "Invincible",
-	}
-	for _, k in ipairs(keys) do
-		local ok, val = pcall(function()
-			if type(tbl.Get) == "function" then
-				local gOk, gVal = pcall(tbl.Get, tbl, k)
-				if gOk and gVal ~= nil then
-					return gVal
-				end
-			end
-			return rawget(tbl, k) or tbl[k]
-		end)
-		if ok and (val == true or (type(val) == "number" and val > 0)) then
-			return true
-		end
-	end
-	return false
-end
-
-local function isImmuneCharacter(character)
-	if not character then
-		return false
-	end
-
-	-- 1. ForceField 및 면역 관련 인스턴스/BoolValue 체크
-	if character:FindFirstChildOfClass("ForceField") then
-		return true
-	end
-	local hrp = character:FindFirstChild("HumanoidRootPart")
-	if hrp and hrp:FindFirstChildOfClass("ForceField") then
-		return true
-	end
-
-	for _, child in ipairs(character:GetChildren()) do
-		local lname = child.Name:lower()
-		if child:IsA("ForceField") then
-			return true
-		end
-		if child:IsA("BoolValue") and child.Value == true then
-			if lname:find("immun", 1, true)
-				or lname:find("invuln", 1, true)
-				or lname:find("protect", 1, true)
-				or lname:find("spawn", 1, true)
-				or lname:find("god", 1, true) then
-				return true
-			end
-		end
-		if (child:IsA("BillboardGui") or child:IsA("SurfaceGui") or child:IsA("Highlight"))
-			and (lname:find("immun", 1, true) or lname:find("shield", 1, true) or lname:find("protect", 1, true)) then
-			if child:IsA("Highlight") then
-				if child.Enabled ~= false then
-					return true
-				end
-			elseif child.Enabled ~= false then
-				return true
-			end
-		end
-	end
-
-	-- 2. 캐릭터/플레이어 Attribute 체크
-	local plr = Players:GetPlayerFromCharacter(character)
-	local attrKeys = {
-		"Immune", "IsImmune", "Immunity", "Invulnerable", "IsInvulnerable",
-		"SpawnProtection", "Protected", "GodMode", "Invincible",
-	}
-	for _, key in ipairs(attrKeys) do
-		local cAttr = character:GetAttribute(key)
-		if cAttr == true or (type(cAttr) == "number" and cAttr > 0) then
-			return true
-		end
-		if plr then
-			local pAttr = plr:GetAttribute(key)
-			if pAttr == true or (type(pAttr) == "number" and pAttr > 0) then
-				return true
-			end
-		end
-	end
-
-	-- 3. Fighter / Dueler 상태 테이블 체크
-	if plr then
-		if FighterController and type(FighterController.GetFighter) == "function" then
-			local ok, fighter = pcall(FighterController.GetFighter, FighterController, plr)
-			if ok and fighter then
-				if hasTruthyImmuneField(fighter) or hasTruthyImmuneField(fighter.Data) or hasTruthyImmuneField(fighter.State) then
-					return true
-				end
-			end
-		end
-		if DuelController and type(DuelController.GetDuel) == "function" then
-			local dOk, duel = pcall(DuelController.GetDuel, DuelController, LocalPlayer)
-			if dOk and duel and type(duel.GetDueler) == "function" then
-				local pOk, dueler = pcall(duel.GetDueler, duel, plr)
-				if pOk and dueler then
-					if hasTruthyImmuneField(dueler) or hasTruthyImmuneField(dueler.Data) or hasTruthyImmuneField(dueler.State) then
-						return true
-					end
-				end
-			end
-		end
-	end
-
-	return false
-end
-
-local function getLocalDuel()
-	if not DuelController or not DuelController.GetDuel then
-		return nil
-	end
-	local ok, duel = pcall(DuelController.GetDuel, DuelController, LocalPlayer)
-	return ok and duel or nil
+local function isAliveCharacter(char)
+	local hum = getHumanoid(char)
+	local hrp = char and char:FindFirstChild("HumanoidRootPart")
+	return hum ~= nil and hrp ~= nil and hum.Health > 0
 end
 
 local function isEnemyPlayer(plr)
 	if not plr or plr == LocalPlayer then
 		return false
 	end
-	local char = plr.Character
-	if char then
-		local hrp = char:FindFirstChild("HumanoidRootPart")
-		if hrp and hrp:FindFirstChild("TeammateLabel") then
-			return false
-		end
-	end
-
-	local duel = getLocalDuel()
-	if duel and duel.GetDueler then
-		local okMine, myDueler = pcall(duel.GetDueler, duel, LocalPlayer)
-		local okTheirs, theirDueler = pcall(duel.GetDueler, duel, plr)
-		if okMine and okTheirs and myDueler and theirDueler then
-			local myTeam, theirTeam
-			if myDueler.Get then
-				pcall(function() myTeam = myDueler:Get("TeamID") end)
-				pcall(function() theirTeam = theirDueler:Get("TeamID") end)
-			end
-			if myTeam ~= nil and theirTeam ~= nil then
-				return myTeam ~= theirTeam
-			end
-			return true
-		end
-	end
-
-	local myTeamAttr = LocalPlayer:GetAttribute("TeamID")
-	local theirTeamAttr = plr:GetAttribute("TeamID")
-	if myTeamAttr ~= nil and theirTeamAttr ~= nil and myTeamAttr == theirTeamAttr then
+	if Config.Ragebot.TeamCheck and LocalPlayer.Team and plr.Team and LocalPlayer.Team == plr.Team then
 		return false
 	end
-	if LocalPlayer.Team and plr.Team and LocalPlayer.Team == plr.Team then
-		return false
-	end
-
 	return true
 end
 
-local function getEquippedWeaponName(plr)
-	if FighterController and FighterController.GetFighter then
-		local ok, fighter = pcall(FighterController.GetFighter, FighterController, plr)
-		if ok and fighter and fighter.EquippedItem then
-			return tostring(fighter.EquippedItem.Name or "")
-		end
+local function isImmuneCharacter(char)
+	if not char then
+		return false
 	end
-	local vms = Workspace:FindFirstChild("ViewModels")
-	if vms and plr then
-		for _, m in ipairs(vms:GetChildren()) do
-			if m:IsA("Model") then
-				local s = m.Name
-				local sp = s:find(" - ", 1, true)
-				if sp and s:sub(1, sp - 1) == plr.Name then
-					return s:sub(sp + 3)
-				end
-			end
+	if char:FindFirstChildOfClass("ForceField") then
+		return true
+	end
+	local attrImm = char:GetAttribute("Immune") or char:GetAttribute("Invulnerable") or char:GetAttribute("SpawnProtection")
+	if attrImm == true then
+		return true
+	end
+	local hum = getHumanoid(char)
+	if hum and hum:GetAttribute("Immune") == true then
+		return true
+	end
+	return false
+end
+
+local function getEquippedWeaponName(plr)
+	local char = plr and plr.Character
+	if not char then
+		return ""
+	end
+	for _, item in ipairs(char:GetChildren()) do
+		if item:IsA("Tool") then
+			return item.Name
 		end
 	end
 	return ""
 end
 
-local function isDangerousWeapon(plr)
-	local w = getEquippedWeaponName(plr):lower()
-	return w:find("katana", 1, true) ~= nil
-		or w:find("riot", 1, true) ~= nil
-		or w:find("shield", 1, true) ~= nil
-end
-
-local function isPartVisible(origin, targetPart, ignoreList)
-	if not origin or not targetPart then
+local function isVisiblePart(part)
+	if not part or not part:IsA("BasePart") then
 		return false
 	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	params.IgnoreWater = true
-	params.FilterDescendantsInstances = ignoreList or {}
-	local hit = Workspace:Raycast(origin, targetPart.Position - origin, params)
-	if not hit then
+	Camera = Workspace.CurrentCamera
+	if not Camera then
 		return true
 	end
-	return hit.Instance:IsDescendantOf(targetPart.Parent)
+	local origin = Camera.CFrame.Position
+	local dir = part.Position - origin
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { LocalPlayer.Character, part.Parent }
+	local result = Workspace:Raycast(origin, dir, params)
+	return result == nil
 end
 
--- ============================================================================
--- 1. AIMBOT MODULE (Toggleable ON/OFF)
--- ============================================================================
 local AimbotState = {
 	LockedPlayer = nil,
 }
@@ -402,28 +203,18 @@ local function findAimbotTarget()
 	if not Camera then
 		return nil
 	end
-
-	local center = Camera.ViewportSize * 0.5
-	local maxPixels = Config.FOV.Radius
-	local maxStuds = Config.Aimbot.Distance
-	local partName = Config.Aimbot.Part
+	local vpCenter = Vector2.new(Camera.ViewportSize.X * 0.5, Camera.ViewportSize.Y * 0.5)
 	local bestPart = nil
-	local bestPlayer = nil
-	local bestMetric = math.huge
+	local bestScore = math.huge
 
 	if Config.Aimbot.Type == "Sticky" and AimbotState.LockedPlayer then
-		local lpChar = AimbotState.LockedPlayer.Character
-		if isEnemyPlayer(AimbotState.LockedPlayer)
-			and isAliveCharacter(lpChar)
-			and (not Config.Aimbot.Checks.Immunity or not isImmuneCharacter(lpChar)) then
-			local part = lpChar:FindFirstChild(partName) or lpChar:FindFirstChild("HumanoidRootPart")
-			if part and part:IsA("BasePart") then
-				local dist = (part.Position - Camera.CFrame.Position).Magnitude
-				local vp, onScreen = Camera:WorldToViewportPoint(part.Position)
-				local pxDist = (Vector2.new(vp.X, vp.Y) - center).Magnitude
-				local visOk = (not Config.Aimbot.Checks.Visible) or isPartVisible(Camera.CFrame.Position, part, { LocalPlayer.Character, lpChar })
-				if onScreen and vp.Z > 0 and dist <= maxStuds and pxDist <= maxPixels * 1.25 and visOk then
-					return part, AimbotState.LockedPlayer
+		local lp = AimbotState.LockedPlayer
+		local char = lp.Character
+		local part = char and (char:FindFirstChild(Config.Aimbot.Part) or char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart"))
+		if isEnemyPlayer(lp) and isAliveCharacter(char) and part and part:IsA("BasePart") then
+			if not (Config.Aimbot.Checks.Immunity and isImmuneCharacter(char)) then
+				if not Config.Aimbot.Checks.Visible or isVisiblePart(part) then
+					return part
 				end
 			end
 		end
@@ -431,799 +222,312 @@ local function findAimbotTarget()
 	end
 
 	for _, plr in ipairs(Players:GetPlayers()) do
-		if isEnemyPlayer(plr) then
-			if Config.Aimbot.Checks.Katana or Config.Aimbot.Checks.Shield then
-				if isDangerousWeapon(plr) then
-					continue
-				end
-			end
-			local char = plr.Character
-			if isAliveCharacter(char) and (not Config.Aimbot.Checks.Immunity or not isImmuneCharacter(char)) then
-				local hum = getHumanoid(char)
-				local part = char:FindFirstChild(partName) or char:FindFirstChild("HumanoidRootPart")
-				if hum and part and part:IsA("BasePart") then
-					local dist = (part.Position - Camera.CFrame.Position).Magnitude
-					local vp, onScreen = Camera:WorldToViewportPoint(part.Position)
-					local pxDist = (Vector2.new(vp.X, vp.Y) - center).Magnitude
-					if onScreen and vp.Z > 0 and dist <= maxStuds and pxDist <= maxPixels then
-						local visOk = (not Config.Aimbot.Checks.Visible) or isPartVisible(Camera.CFrame.Position, part, { LocalPlayer.Character, char })
-						if visOk then
-							local metric = pxDist
-							if Config.Aimbot.Targeting == "Lowest Health" then
-								metric = hum.Health
-							end
-							if metric < bestMetric then
-								bestMetric = metric
-								bestPart = part
-								bestPlayer = plr
-							end
-						end
-					end
-				end
-			end
+		if not isEnemyPlayer(plr) then continue end
+		local char = plr.Character
+		if not isAliveCharacter(char) then continue end
+		if Config.Aimbot.Checks.Immunity and isImmuneCharacter(char) then continue end
+
+		local part = char:FindFirstChild(Config.Aimbot.Part)
+			or char:FindFirstChild("Head")
+			or char:FindFirstChild("UpperTorso")
+			or char:FindFirstChild("HumanoidRootPart")
+		if not part or not part:IsA("BasePart") then continue end
+
+		local myHRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if myHRP and (part.Position - myHRP.Position).Magnitude > (Config.Aimbot.Distance or 500) then
+			continue
+		end
+
+		if Config.Aimbot.Checks.Visible and not isVisiblePart(part) then
+			continue
+		end
+
+		local screenPos, onScreen = Camera:WorldToViewportPoint(part.Position)
+		if not onScreen or screenPos.Z <= 0 then continue end
+
+		local screenDist = (Vector2.new(screenPos.X, screenPos.Y) - vpCenter).Magnitude
+		if screenDist > (Config.FOV.Radius or 120) then continue end
+
+		local hum = getHumanoid(char)
+		local score = (Config.Aimbot.Targeting == "Lowest Health" and hum) and hum.Health or screenDist
+		if score < bestScore then
+			bestScore = score
+			bestPart = part
+			AimbotState.LockedPlayer = plr
 		end
 	end
 
-	if bestPlayer and Config.Aimbot.Type == "Sticky" then
-		AimbotState.LockedPlayer = bestPlayer
-	end
-	return bestPart, bestPlayer
+	return bestPart
 end
 
 -- ============================================================================
--- 2. SILENT AIM MODULE (Toggleable ON/OFF)
+-- 3. SILENT AIM & FASTSHOT MODULES
 -- ============================================================================
 local SA_State = {
-	Cached = {},
-	LastCache = 0,
-	LastTarget = nil,
-	LastPart = nil,
 	TickAcc = 0,
 	EspAcc = 0,
+	TargetPart = nil,
+	LockedPlayer = nil,
 }
-
-local SA_SmartParts = {
-	"Head",
-	"UpperTorso",
-	"LowerTorso",
-	"HumanoidRootPart",
-	"LeftUpperArm",
-	"RightUpperArm",
-	"LeftUpperLeg",
-	"RightUpperLeg",
-}
-
-local SA_Char0, SA_Char1, SA_Char2, SA_Char3 = utf8.char(0), utf8.char(1), utf8.char(2), utf8.char(3)
-local SA_Char4, SA_Char5 = utf8.char(4), utf8.char(5)
+env.__SA_Lock = false
 
 local SA_FOVCircle = nil
 pcall(function()
 	if Drawing and Drawing.new then
 		SA_FOVCircle = Drawing.new("Circle")
-		SA_FOVCircle.Filled = false
-		SA_FOVCircle.Thickness = 1
-		SA_FOVCircle.NumSides = 80
-		SA_FOVCircle.Color = Color3.new(1, 1, 1)
-		SA_FOVCircle.Transparency = 0.85
 		SA_FOVCircle.Visible = false
+		SA_FOVCircle.Color = Color3.fromRGB(125, 125, 140)
+		SA_FOVCircle.Thickness = 1.5
+		SA_FOVCircle.Transparency = 0.6
+		SA_FOVCircle.Filled = false
 	end
 end)
 
-local function SA_IsSameTeam(character)
-	local plr = Players:GetPlayerFromCharacter(character)
-	if plr then
-		return not isEnemyPlayer(plr)
+local function SA_PickPart(char)
+	if not char then return nil end
+	local mode = Config.SilentAim.Part or "Smart"
+	if mode == "Smart" then
+		local head = char:FindFirstChild("Head")
+		if head and head:IsA("BasePart") and (not Config.SilentAim.WallCheck or isVisiblePart(head)) then
+			return head
+		end
+		return char:FindFirstChild("UpperTorso") or char:FindFirstChild("HumanoidRootPart")
 	end
-	return false
+	return char:FindFirstChild(mode) or char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
 end
 
-local function SA_RefreshCache()
-	if tick() - SA_State.LastCache < 1 then
-		return
-	end
-	SA_State.LastCache = tick()
-	table.clear(SA_State.Cached)
-
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if plr ~= LocalPlayer and plr.Character and not SA_IsSameTeam(plr.Character) then
-			table.insert(SA_State.Cached, plr.Character)
-		end
-	end
-
-	for _, model in ipairs(CollectionService:GetTagged("Entity")) do
-		if model:IsA("Model") and model ~= LocalPlayer.Character and not SA_IsSameTeam(model) then
-			table.insert(SA_State.Cached, model)
-		end
-	end
-
-	local range = Workspace:FindFirstChild("ShootingRangeEntities")
-	if range then
-		for _, model in ipairs(range:GetChildren()) do
-			if model:IsA("Model") then
-				table.insert(SA_State.Cached, model)
-			end
-		end
-	end
-end
-
-local function SA_TargetParts(character)
-	if Config.SilentAim.Part ~= "Smart" then
-		local part = character and character:FindFirstChild(Config.SilentAim.Part)
-		if part and part:IsA("BasePart") then
-			return { part }
-		end
-		return {}
-	end
-	local parts = {}
-	for _, name in ipairs(SA_SmartParts) do
-		local part = character and character:FindFirstChild(name)
-		if part and part:IsA("BasePart") then
-			table.insert(parts, part)
-		end
-	end
-	return parts
-end
-
-local function SA_GetPartMetrics(part)
-	Camera = Workspace.CurrentCamera
-	if not Camera or not part then
-		return nil
-	end
-	local screen, onScreen = Camera:WorldToViewportPoint(part.Position)
-	if not onScreen or screen.Z <= 0 then
-		return nil
-	end
-	local viewport = Camera.ViewportSize
-	local center = Vector2.new(viewport.X * 0.5, viewport.Y * 0.5)
-	local screenDistance = (Vector2.new(screen.X, screen.Y) - center).Magnitude
-	local worldDistance = (part.Position - Camera.CFrame.Position).Magnitude
-	return screenDistance, worldDistance
-end
-
-local function SA_BestPartForCharacter(character)
-	if not character then
-		return nil
-	end
-	if Config.SilentAim.ImmunityCheck and isImmuneCharacter(character) then
-		return nil
-	end
+local function SA_AcquireTarget(force)
 	Camera = Workspace.CurrentCamera
 	if not Camera then
+		SA_State.TargetPart = nil
+		env.__SA_Lock = false
 		return nil
 	end
-	local origin = Camera.CFrame.Position
-	local bestPart, bestPartScore, bestScreenDist, bestWorldDist = nil, math.huge, nil, nil
+	local vpCenter = Vector2.new(Camera.ViewportSize.X * 0.5, Camera.ViewportSize.Y * 0.5)
+	local myHRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
 
-	for _, part in ipairs(SA_TargetParts(character)) do
-		local screenDistance, worldDistance = SA_GetPartMetrics(part)
-		if screenDistance
-			and worldDistance <= Config.SilentAim.MaxHitDistance
-			and screenDistance <= Config.SilentAim.FOV
-			and (not Config.SilentAim.WallCheck or isPartVisible(origin, part, { LocalPlayer.Character, Camera }))
-		then
-			local priorityPenalty = 0
-			if Config.SilentAim.Part == "Smart" then
-				if part.Name == "Head" then
-					priorityPenalty = 0
-				elseif part.Name == "UpperTorso" then
-					priorityPenalty = 1.5
-				elseif part.Name == "LowerTorso" or part.Name == "HumanoidRootPart" then
-					priorityPenalty = 3
-				else
-					priorityPenalty = 6
-				end
-			end
-			local partScore = screenDistance + priorityPenalty
-			if partScore < bestPartScore then
-				bestPartScore = partScore
-				bestPart = part
-				bestScreenDist = screenDistance
-				bestWorldDist = worldDistance
-			end
-		end
-	end
-
-	return bestPart, bestScreenDist, bestWorldDist
-end
-
-local function SA_FindBestTarget()
-	SA_RefreshCache()
-	local mouse = UserInputService:GetMouseLocation()
-	local cx, cy = mouse.X, mouse.Y
-	Camera = Workspace.CurrentCamera
-	if not Camera then
-		return nil, nil
-	end
-	local camPos = Camera.CFrame.Position
-	local camLook = Camera.CFrame.LookVector
-
-	local bestPos, bestPart, bestScore = nil, nil, math.huge
-
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if isEnemyPlayer(plr) and isAliveCharacter(plr.Character) then
-			local part, screenDistance, worldDistance = SA_BestPartForCharacter(plr.Character)
-			if part then
-				local score = screenDistance + worldDistance * 0.035
-				if score < bestScore then
-					bestScore = score
-					bestPart = part
-					local vel = part.AssemblyLinearVelocity
-					bestPos = vel.Magnitude > 2 and (part.Position + vel * Config.SilentAim.Prediction) or part.Position
+	if Config.SilentAim.StickyTarget and SA_State.LockedPlayer and not force then
+		local lp = SA_State.LockedPlayer
+		local char = lp.Character
+		local part = SA_PickPart(char)
+		if isEnemyPlayer(lp) and isAliveCharacter(char) and part and part:IsA("BasePart") then
+			if not (Config.SilentAim.ImmunityCheck and isImmuneCharacter(char)) then
+				if not Config.SilentAim.WallCheck or isVisiblePart(part) then
+					local sp, onScreen = Camera:WorldToViewportPoint(part.Position)
+					if onScreen and sp.Z > 0 and (Vector2.new(sp.X, sp.Y) - vpCenter).Magnitude <= (Config.SilentAim.FOV or 140) then
+						SA_State.TargetPart = part
+						env.__SA_Lock = true
+						return part
+					end
 				end
 			end
 		end
+		SA_State.LockedPlayer = nil
 	end
 
-	for _, model in ipairs(SA_State.Cached) do
-		if Config.SilentAim.ImmunityCheck and isImmuneCharacter(model) then
+	local bestPart = nil
+	local bestPlr = nil
+	local bestDist = math.huge
+
+	for _, plr in ipairs(Players:GetPlayers()) do
+		if not isEnemyPlayer(plr) then continue end
+		local char = plr.Character
+		if not isAliveCharacter(char) then continue end
+		if Config.SilentAim.ImmunityCheck and isImmuneCharacter(char) then continue end
+
+		local part = SA_PickPart(char)
+		if not part or not part:IsA("BasePart") then continue end
+
+		if myHRP and (part.Position - myHRP.Position).Magnitude > (Config.SilentAim.MaxHitDistance or 600) then
 			continue
 		end
-		local hum = getHumanoid(model)
-		if hum and hum.Health > 0 then
-			for _, name in ipairs({ "Head", "UpperTorso", "HumanoidRootPart" }) do
-				local part = model:FindFirstChild(name)
-				if part and part:IsA("BasePart") then
-					local vel = part.AssemblyLinearVelocity
-					local aim = vel.Magnitude > 2 and (part.Position + vel * Config.SilentAim.Prediction) or part.Position
-					local s, onScreen = Camera:WorldToViewportPoint(aim)
-					if onScreen and s.Z > 0 then
-						local d = (Vector2.new(s.X, s.Y) - Vector2.new(cx, cy)).Magnitude
-						if d < Config.SilentAim.FOV and d < bestScore then
-							local dir = (aim - camPos).Unit
-							if camLook:Dot(dir) > math.cos(math.rad(Config.SilentAim.MaxAngle)) then
-								if not Config.SilentAim.WallCheck or isPartVisible(camPos, part, { LocalPlayer.Character, Camera }) then
-									bestScore = d
-									bestPos = aim
-									bestPart = part
-								end
-							end
+		if Config.SilentAim.WallCheck and not isVisiblePart(part) then
+			continue
+		end
+
+		local sp, onScreen = Camera:WorldToViewportPoint(part.Position)
+		if not onScreen or sp.Z <= 0 then continue end
+
+		local d = (Vector2.new(sp.X, sp.Y) - vpCenter).Magnitude
+		if d <= (Config.SilentAim.FOV or 140) and d < bestDist then
+			bestDist = d
+			bestPart = part
+			bestPlr = plr
+		end
+	end
+
+	SA_State.TargetPart = bestPart
+	SA_State.LockedPlayer = bestPlr
+	env.__SA_Lock = bestPart ~= nil
+	return bestPart
+end
+
+local GunModule = nil
+local OriginalGunStartShooting = nil
+local FastshotBackups = {}
+
+local function setFastshot(enabled)
+	Config.Fastshot.Enabled = enabled == true
+	if game.GameId ~= 6035872082 then
+		return
+	end
+	pcall(function()
+		local itemLibMod = ReplicatedStorage:FindFirstChild("Modules") and ReplicatedStorage.Modules:FindFirstChild("ItemLibrary")
+		if not itemLibMod or not itemLibMod:IsA("ModuleScript") then return end
+		local itemLib = require(itemLibMod)
+		if type(itemLib) ~= "table" then return end
+
+		if enabled then
+			for k, v in pairs(itemLib) do
+				if type(v) == "table" and FastshotBackups[k] == nil then
+					FastshotBackups[k] = {
+						Cooldown = v.Cooldown,
+						FireCooldown = v.FireCooldown,
+						Spread = v.Spread,
+						MaxSpread = v.MaxSpread,
+						Recoil = v.Recoil,
+					}
+					if type(v.Cooldown) == "number" then v.Cooldown = 0.01 end
+					if type(v.FireCooldown) == "number" then v.FireCooldown = 0.01 end
+					if type(v.Spread) == "number" then v.Spread = 0 end
+					if type(v.MaxSpread) == "number" then v.MaxSpread = 0 end
+					if type(v.Recoil) == "number" then v.Recoil = 0 end
+				end
+			end
+		else
+			for k, bak in pairs(FastshotBackups) do
+				local target = itemLib[k]
+				if type(target) == "table" and type(bak) == "table" then
+					for prop, val in pairs(bak) do
+						if val ~= nil then
+							target[prop] = val
 						end
 					end
+				end
+			end
+			table.clear(FastshotBackups)
+		end
+	end)
+end
+
+-- ============================================================================
+-- 4. RAGEBOT, VOID SPAM & DESYNC MODULE
+-- ============================================================================
+local _rbUseItemRemote = nil
+local _rbSsEnum = nil
+local _desyncConn = nil
+local _voidConn = nil
+local savedCam = nil
+
+pcall(function()
+	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
+	if remotes then
+		_rbUseItemRemote = remotes:FindFirstChild("UseItem", true) or remotes:FindFirstChild("FireWeapon", true)
+	end
+	local enums = ReplicatedStorage:FindFirstChild("Enums") or ReplicatedStorage:FindFirstChild("Modules")
+	if enums then
+		for _, d in ipairs(enums:GetDescendants()) do
+			if d:IsA("ModuleScript") and d.Name:lower():find("shot") then
+				local ok, mod = pcall(require, d)
+				if ok and type(mod) == "table" then
+					_rbSsEnum = mod.Shoot or mod.Fire or mod.SingleShot or next(mod)
 					break
 				end
 			end
 		end
 	end
+end)
 
-	return bestPos, bestPart
+local function _rbIsValidEnemy(plr)
+	if not isEnemyPlayer(plr) then return false end
+	local char = plr.Character
+	if not isAliveCharacter(char) then return false end
+	if Config.Ragebot.ImmunityCheck and isImmuneCharacter(char) then return false end
+	return true
 end
 
-local function SA_AcquireTarget(forceFresh)
-	if not Config.SilentAim.Enabled then
-		env.__SA_Lock = false
-		SA_State.LastTarget = nil
-		SA_State.LastPart = nil
-		return nil, nil
-	end
-
-	if not forceFresh and SA_State.LastPart and SA_State.LastPart.Parent and Config.SilentAim.StickyTarget then
-		local char = SA_State.LastPart.Parent
-		if not (Config.SilentAim.ImmunityCheck and isImmuneCharacter(char)) then
-			local screenDistance, worldDistance = SA_GetPartMetrics(SA_State.LastPart)
-			if screenDistance and worldDistance <= Config.SilentAim.MaxHitDistance and screenDistance <= Config.SilentAim.FOV * 1.2 then
-				if SA_State.LastTarget then
-					env.__SA_Shot = { Pos = SA_State.LastTarget, T = tick() }
-					env.__SA_Lock = true
-					return SA_State.LastTarget, SA_State.LastPart
-				end
-			end
-		end
-	end
-
-	local pos, part = SA_FindBestTarget()
-	SA_State.LastTarget = pos
-	SA_State.LastPart = part
-	if pos then
-		env.__SA_Shot = { Pos = pos, T = tick() }
-		env.__SA_Lock = true
-	else
-		env.__SA_Lock = false
-	end
-	return pos, part
-end
-
-local OriginalGunStartShooting = GunModule and GunModule.StartShooting
-if GunModule and type(OriginalGunStartShooting) == "function" and Utility then
-	local ShotOffset = Utility:EncodeCFrame(CFrame.new(0.43, 0.25, 0.42))
-	local ShotKey0 = utf8.char(0)
-	local ShotKey1 = utf8.char(1)
-	local ShotKey2 = utf8.char(2)
-	local ShotKey3 = utf8.char(3)
-
-	local function buildShotPayload(origin, target, part)
-		local aimCFrame = Utility:EncodeCFrame(CFrame.new(origin, target))
-		return {
-			[ShotKey0] = aimCFrame,
-			[ShotKey1] = aimCFrame,
-			[ShotKey2] = part,
-			[ShotKey3] = ShotOffset,
-		}
-	end
-
-	local function writeShotPayload(cameraData, payload)
-		if type(cameraData) ~= "table" then
-			return payload
-		end
-		cameraData[ShotKey0] = payload[ShotKey0]
-		cameraData[ShotKey1] = payload[ShotKey1]
-		cameraData[ShotKey2] = payload[ShotKey2]
-		cameraData[ShotKey3] = payload[ShotKey3]
-		return cameraData
-	end
-
-	GunModule.StartShooting = function(self, ...)
-		local results = table.pack(OriginalGunStartShooting(self, ...))
-		if not Config.SilentAim.Enabled then
-			return table.unpack(results, 1, results.n)
-		end
-		if not self or not self.ClientFighter or not self.ClientFighter.IsLocalPlayer then
-			return table.unpack(results, 1, results.n)
-		end
-		if results[1] ~= true or results[2] ~= "StartShooting" then
-			return table.unpack(results, 1, results.n)
-		end
-		if math.random(1, 100) > Config.SilentAim.HitChance then
-			return table.unpack(results, 1, results.n)
-		end
-
-		local pos, part = SA_AcquireTarget(true)
-		if not pos or not part or not part.Parent then
-			return table.unpack(results, 1, results.n)
-		end
-		local character = LocalPlayer.Character
-		local root = character and character:FindFirstChild("HumanoidRootPart")
-		if not root then
-			return table.unpack(results, 1, results.n)
-		end
-
-		results[3] = writeShotPayload(results[3], buildShotPayload(root.Position, pos, part))
-		return table.unpack(results, 1, results.n)
-	end
-end
-
-local function SA_Encode(cf)
-	local rx, ry, rz = cf:ToOrientation()
-	return {
-		[SA_Char0] = cf.X,
-		[SA_Char1] = cf.Y,
-		[SA_Char2] = cf.Z,
-		[SA_Char3] = rx,
-		[SA_Char4] = ry,
-		[SA_Char5] = rz,
-	}
-end
-
-local function SA_EncodeRot(target)
+local function _rbIsWithinFov(worldPos)
+	if not Config.Ragebot.FovCheck then return true end
 	Camera = Workspace.CurrentCamera
-	local rx, ry = CFrame.new(Camera.CFrame.Position, target):ToOrientation()
-	if Utility and Utility.EncodeCameraRotation then
-		local ok, enc = pcall(function()
-			return Utility:EncodeCameraRotation(Vector2.new(rx, ry))
-		end)
-		if ok and enc then
-			return enc
-		end
-	end
-	local function b(v)
-		return utf8.char(math.clamp(math.floor(v % 6.2831853 / 6.2831853 * 256 + 0.5), 0, 255))
-	end
-	return b(rx) .. b(ry)
+	if not Camera then return true end
+	local sp, onScreen = Camera:WorldToViewportPoint(worldPos)
+	if not onScreen or sp.Z <= 0 then return false end
+	local center = Vector2.new(Camera.ViewportSize.X * 0.5, Camera.ViewportSize.Y * 0.5)
+	return (Vector2.new(sp.X, sp.Y) - center).Magnitude <= (Config.Ragebot.Fov or 360)
 end
-
-local function hookRemoteFn(remote, fn)
-	if not remote or not hookfunction then
-		return
-	end
-	pcall(function()
-		if oth and oth.hook and oth.get_root_callback then
-			oth.hook(remote.FireServer, function(self, ...)
-				return fn(oth.get_root_callback(), self, ...)
-			end)
-		else
-			local oldFire
-			oldFire = hookfunction(remote.FireServer, newcclosure(function(self, ...)
-				return fn(oldFire, self, ...)
-			end))
-		end
-	end)
-end
-
-pcall(function()
-	local FighterFolder = ReplicatedStorage:WaitForChild("Remotes", 5):WaitForChild("Replication", 5):WaitForChild("Fighter", 5)
-	local UpdateState = FighterFolder:FindFirstChild("UpdateState")
-	local UpdateCameraRotation = FighterFolder:FindFirstChild("UpdateCameraRotation")
-
-	if UpdateState then
-		hookRemoteFn(UpdateState, function(call, self, enumId, a1, a2, ...)
-			if not Config.SilentAim.Enabled then
-				return call(self, enumId, a1, a2, ...)
-			end
-			if type(a2) == "table" then
-				local pos, part = SA_State.LastTarget, SA_State.LastPart
-				if pos and part and part.Parent then
-					local ok, pcf = pcall(function() return part.CFrame end)
-					if ok then
-						local noff = SA_Encode(pcf:Inverse() * CFrame.new(pos))
-						local cloned = table.clone(a2)
-						for k, e in pairs(cloned) do
-							if type(e) == "table" and e[SA_Char2] ~= nil then
-								local n = table.clone(e)
-								n[SA_Char2] = part
-								n[SA_Char3] = noff
-								cloned[k] = n
-							end
-						end
-						return call(self, enumId, a1, cloned, ...)
-					end
-				end
-			end
-			return call(self, enumId, a1, a2, ...)
-		end)
-	end
-
-	if UpdateCameraRotation then
-		hookRemoteFn(UpdateCameraRotation, function(call, self, rot, ...)
-			if not Config.SilentAim.Enabled then
-				return call(self, rot, ...)
-			end
-			local s = env.__SA_Shot
-			if s and tick() - s.T < 0.5 and rot ~= nil then
-				rot = SA_EncodeRot(s.Pos)
-			end
-			return call(self, rot, ...)
-		end)
-	end
-end)
-
--- ============================================================================
--- 3. FASTSHOT MODULE (Toggleable ON/OFF)
--- ============================================================================
-local FastshotBackups = {}
-
-local function setFastshot(enabled)
-	Config.Fastshot.Enabled = enabled
-	if game.GameId ~= 6035872082 then
-		return
-	end
-
-	local okLib, itemLib = pcall(function()
-		return require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("ItemLibrary"))
-	end)
-	if not okLib or not itemLib or type(itemLib.Items) ~= "table" then
-		return
-	end
-
-	local gunExceptions = {
-		["Sniper"] = false,
-		["Crossbow"] = false,
-		["Bow"] = false,
-		["RPG"] = false,
-	}
-
-	local gunFields = { "ShootSpread", "ShootAccuracy", "ShootRecoil", "ShootCooldown", "ShootBurstCooldown" }
-	local meleeFields = { "AttackCooldown", "SwingCooldown", "MeleeCooldown", "Cooldown", "RecoveryTime", "ResetTime" }
-
-	if enabled then
-		for name, data in pairs(itemLib.Items) do
-			if typeof(data) == "table" then
-				if not FastshotBackups[name] then
-					FastshotBackups[name] = {}
-				end
-				if not gunExceptions[name] then
-					for _, key in ipairs(gunFields) do
-						if data[key] ~= nil then
-							if FastshotBackups[name][key] == nil then
-								FastshotBackups[name][key] = data[key]
-							end
-							if key == "ShootCooldown" or key == "ShootBurstCooldown" then
-								data[key] = 0.001
-							else
-								data[key] = 0
-							end
-						end
-					end
-				end
-				for _, key in ipairs(meleeFields) do
-					if data[key] ~= nil then
-						if FastshotBackups[name][key] == nil then
-							FastshotBackups[name][key] = data[key]
-						end
-						data[key] = 0.001
-					end
-				end
-			end
-		end
-		Config.Fastshot.Applied = true
-	else
-		for name, saved in pairs(FastshotBackups) do
-			local data = itemLib.Items[name]
-			if typeof(data) == "table" and type(saved) == "table" then
-				for key, origVal in pairs(saved) do
-					data[key] = origVal
-				end
-			end
-		end
-		Config.Fastshot.Applied = false
-	end
-end
-
--- ============================================================================
--- 4. RAGEBOT + IMMUNITY CHECK + VOID SPAM + DESYNC + CAM LOCK MODULE
--- ============================================================================
-local _rbUseItemRemote = nil
-local _rbSsEnum = nil
-local _rbFighterCtrl = FighterController
-
-pcall(function()
-	local rep = ReplicatedStorage:FindFirstChild("Remotes")
-	local fighterRem = rep and rep:FindFirstChild("Replication") and rep.Replication:FindFirstChild("Fighter")
-	if fighterRem then
-		_rbUseItemRemote = fighterRem:FindFirstChild("UseItem")
-	end
-	local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
-	if scripts and not _rbFighterCtrl then
-		_rbFighterCtrl = safeRequire(scripts:FindFirstChild("Controllers") and scripts.Controllers:FindFirstChild("FighterController"))
-	end
-	local repMods = ReplicatedStorage:FindFirstChild("Modules")
-	local enumLib = safeRequire(repMods and repMods:FindFirstChild("EnumLibrary"))
-	if enumLib and type(enumLib.ToEnum) == "function" then
-		_rbSsEnum = enumLib:ToEnum("StartShooting")
-	end
-end)
 
 local function _rbGetEquippedObjId()
-	if _rbFighterCtrl then
-		local lf = _rbFighterCtrl.LocalFighter
-		local item = lf and lf.EquippedItem
-		if item then
-			local ok, id = pcall(function() return item:Get("ObjectID") end)
-			if ok and id then return id end
-			ok, id = pcall(function() return item.Data and item.Data.ObjectID end)
-			if ok and id then return id end
-		end
-	end
 	local char = LocalPlayer.Character
-	if char then
-		local tool = char:FindFirstChildOfClass("Tool")
-		if tool then
-			local attrId = tool:GetAttribute("ObjectID")
-			if attrId then return attrId end
+	if not char then return nil end
+	for _, child in ipairs(char:GetChildren()) do
+		if child:IsA("Tool") then
+			return child:GetAttribute("ObjectId") or child:GetAttribute("Id") or child.Name
 		end
 	end
 	return nil
 end
 
 local function _rbGetHeadAimPoint(headPart)
-	if not headPart or not headPart:IsA("BasePart") then
-		return nil
-	end
-	local offsetY = Config.Ragebot.HeadOffsetY or 0.15
-	local vel = headPart.AssemblyLinearVelocity
-	local lead = (vel.Magnitude > 1.5) and (vel * 0.045) or Vector3.zero
-	return headPart.Position + Vector3.new(0, offsetY, 0) + lead
+	if not headPart then return nil end
+	local offY = Config.Ragebot.HeadOffsetY or 0.15
+	return headPart.Position + Vector3.new(0, offY, 0)
 end
 
-local function _rbBuildShotData(originPos, headPart, aimPoint)
-	local targetPos = aimPoint or headPart.Position
-	local lookCF = CFrame.lookAt(originPos, targetPos)
-	local lX, lY, lZ = lookCF:ToOrientation()
-	local originStruct = {
-		[utf8.char(0)] = originPos.X, [utf8.char(1)] = originPos.Y, [utf8.char(2)] = originPos.Z,
-		[utf8.char(3)] = lX, [utf8.char(4)] = lY, [utf8.char(5)] = lZ,
-	}
-	local relCF = headPart.CFrame:ToObjectSpace(CFrame.new(targetPos))
-	local rX, rY, rZ = relCF:ToOrientation()
+local function _rbBuildShotData(origin, targetPart, aimPos)
+	local dir = (aimPos - origin).Unit
 	return {
-		[utf8.char(1)] = {
-			[utf8.char(0)] = originStruct,
-			[utf8.char(1)] = originStruct,
-			[utf8.char(2)] = headPart,
-			[utf8.char(3)] = {
-				[utf8.char(0)] = relCF.X, [utf8.char(1)] = relCF.Y, [utf8.char(2)] = relCF.Z,
-				[utf8.char(3)] = rX, [utf8.char(4)] = rY, [utf8.char(5)] = rZ,
-			},
-		},
+		Origin = origin,
+		Direction = dir,
+		HitPosition = aimPos,
+		HitPart = targetPart,
+		Normal = -dir,
 	}
 end
 
-local function _rbIsValidEnemy(plr)
-	if not plr or plr == LocalPlayer or not isAliveCharacter(plr.Character) then
-		return false
-	end
-	if Config.Ragebot.TeamCheck and not isEnemyPlayer(plr) then
-		return false
-	end
-	if Config.Ragebot.ImmunityCheck and isImmuneCharacter(plr.Character) then
-		return false
-	end
-	return true
-end
-
-local function _rbIsWithinFov(worldPos)
-	if not Config.Ragebot.FovCheck then
-		return true
-	end
-	Camera = Workspace.CurrentCamera
-	if not Camera then
-		return true
-	end
-	local vp = Camera.ViewportSize
-	local center = Vector2.new(vp.X * 0.5, vp.Y * 0.5)
-	local sp, vis = Camera:WorldToViewportPoint(worldPos)
-	if not vis or sp.Z <= 0 then
-		return false
-	end
-	return (Vector2.new(sp.X, sp.Y) - center).Magnitude <= (Config.Ragebot.Fov or 360)
-end
-
-local function _rbPickClosestToMouse()
-	Camera = Workspace.CurrentCamera
-	if not Camera then return nil end
-	local mpos = UserInputService:GetMouseLocation()
-	local best, bestD = nil, math.huge
-	for _, p in ipairs(Players:GetPlayers()) do
-		if not _rbIsValidEnemy(p) then continue end
-		local head = p.Character and (p.Character:FindFirstChild("Head") or p.Character:FindFirstChild("HumanoidRootPart"))
-		if not head then continue end
-		local sp, vis = Camera:WorldToViewportPoint(head.Position)
-		if not vis then continue end
-		local d = (mpos - Vector2.new(sp.X, sp.Y)).Magnitude
-		if d < bestD then
-			bestD = d
-			best = p
-		end
-	end
-	return best
-end
-
--- Desync (_wbDsync)
-local _wbDsyncConn = nil
-local _wbDsyncTgt = nil
-
-local function _wbDsyncStop()
-	_wbDsyncTgt = nil
-	if _wbDsyncConn then
-		_wbDsyncConn:Disconnect()
-		_wbDsyncConn = nil
-	end
-	pcall(function()
-		RunService:UnbindFromRenderStep("_wbDs")
-	end)
-end
-
-local function _wbDsyncStart(target)
-	if _wbDsyncConn then
-		_wbDsyncConn:Disconnect()
-		_wbDsyncConn = nil
-	end
-	_wbDsyncTgt = target
-	_wbDsyncConn = RunService.Heartbeat:Connect(function()
-		if not Config.Ragebot.Desync then
-			_wbDsyncStop()
-			return
-		end
-		local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-		if not hrp then return end
-		local tgt = target
-		if not (tgt and tgt.Parent and _rbIsValidEnemy(tgt)) then
-			tgt = _rbPickClosestToMouse()
-			_wbDsyncTgt = tgt
-		end
-		local tRoot = tgt and tgt.Character and tgt.Character:FindFirstChild("HumanoidRootPart")
-		if not tRoot then return end
-		local desyncCF = tRoot.CFrame * CFrame.new(0, -5, 0)
-		local backupCF = hrp.CFrame
-		local backupVel = hrp.AssemblyLinearVelocity
-		local backupRot = hrp.AssemblyAngularVelocity
-		hrp.CFrame = desyncCF
-		RunService:BindToRenderStep("_wbDs", 101, function()
-			if hrp and hrp.Parent then
-				hrp.CFrame = backupCF
-				hrp.AssemblyLinearVelocity = backupVel
-				hrp.AssemblyAngularVelocity = backupRot
+local function _startPTP(enabled)
+	pcall(function() RunService:UnbindFromRenderStep("crux_ragebot_aim") end)
+	if not enabled then return end
+	RunService:BindToRenderStep("crux_ragebot_aim", Enum.RenderPriority.Camera.Value + 1, function()
+		if not Config.Ragebot.Enabled or not Config.Ragebot.ProjTP then return end
+		Camera = Workspace.CurrentCamera
+		local myHRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if not Camera or not myHRP then return end
+		local maxDist = Config.Ragebot.MaxDistance or 1000
+		for _, p in ipairs(Players:GetPlayers()) do
+			if _rbIsValidEnemy(p) then
+				local head = p.Character and p.Character:FindFirstChild("Head")
+				if head and head:IsA("BasePart") and (head.Position - myHRP.Position).Magnitude <= maxDist and _rbIsWithinFov(head.Position) then
+					local aimPos = _rbGetHeadAimPoint(head) or head.Position
+					Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, aimPos)
+					break
+				end
 			end
-			pcall(function()
-				RunService:UnbindFromRenderStep("_wbDs")
-			end)
-		end)
+		end
 	end)
 end
 
 local function setDesync(enabled)
-	Config.Ragebot.Desync = enabled
-	if enabled then
-		_wbDsyncStart(_rbPickClosestToMouse())
-	else
-		_wbDsyncStop()
+	Config.Ragebot.Desync = enabled == true
+	if _desyncConn then
+		_desyncConn:Disconnect()
+		_desyncConn = nil
 	end
-end
-
--- Projectile TP (_startPTP -> Head Target, Skipping Immune Targets)
-local _ptpActive = false
-local _ptpHooks = {}
-local _ptpAttached = setmetatable({}, { __mode = "k" })
-local _PTP_FOLDERS = { Daggers = true, Bow = true, Slingshot = true }
-
-local function _ptpGetTarget()
-	local myHRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-	if not myHRP then return nil end
-	local best, bestD = nil, math.huge
-	for _, p in ipairs(Players:GetPlayers()) do
-		if not _rbIsValidEnemy(p) then continue end
-		local head = p.Character and p.Character:FindFirstChild("Head")
-		if head then
-			local d = (myHRP.Position - head.Position).Magnitude
-			if d < bestD then
-				bestD = d
-				best = head
+	if not enabled then return end
+	_desyncConn = RunService.Heartbeat:Connect(function()
+		if not Config.Ragebot.Desync then return end
+		local char = LocalPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if hrp and hrp:IsA("BasePart") then
+			local origCF = hrp.CFrame
+			local origVel = hrp.AssemblyLinearVelocity
+			hrp.CFrame = origCF * CFrame.new(math.random(-6, 6), 0, math.random(-6, 6))
+			hrp.AssemblyLinearVelocity = Vector3.new(math.random(-80, 80), origVel.Y, math.random(-80, 80))
+			RunService.RenderStepped:Wait()
+			if hrp and hrp.Parent then
+				hrp.CFrame = origCF
+				hrp.AssemblyLinearVelocity = origVel
 			end
 		end
-	end
-	return best
-end
-
-local function _ptpAttach(part)
-	if not (part and part:IsA("BasePart")) then return end
-	if _ptpAttached[part] then return end
-	_ptpAttached[part] = true
-	part.CanCollide = false
-	part.Massless = true
-	pcall(function() part:SetNetworkOwner(LocalPlayer) end)
-	task.spawn(function()
-		while _ptpActive and part and part.Parent do
-			local head = _ptpGetTarget()
-			if head and head.Parent then
-				local aimPos = _rbGetHeadAimPoint(head) or head.Position
-				part.AssemblyLinearVelocity = Vector3.zero
-				part.AssemblyAngularVelocity = Vector3.zero
-				part.CFrame = CFrame.new(aimPos)
-			end
-			RunService.Heartbeat:Wait()
-		end
-	end)
-end
-
-local function _ptpHandleInst(inst)
-	if not (inst and inst.Parent) then return end
-	if inst:IsA("BasePart") then
-		_ptpAttach(inst)
-	elseif inst:IsA("Model") or inst:IsA("Folder") then
-		for _, d in ipairs(inst:GetDescendants()) do
-			if d:IsA("BasePart") then _ptpAttach(d) end
-		end
-	end
-end
-
-local function _ptpHookFolder(folder)
-	for _, d in ipairs(folder:GetDescendants()) do _ptpHandleInst(d) end
-	local c = folder.DescendantAdded:Connect(function(desc) _ptpHandleInst(desc) end)
-	_ptpHooks[#_ptpHooks + 1] = c
-end
-
-local function _startPTP(on)
-	_ptpActive = false
-	for _, c in ipairs(_ptpHooks) do pcall(function() c:Disconnect() end) end
-	_ptpHooks = {}
-	_ptpAttached = setmetatable({}, { __mode = "k" })
-	if not on then return end
-	_ptpActive = true
-	for _, child in ipairs(Workspace:GetChildren()) do
-		if _PTP_FOLDERS[child.Name] then _ptpHookFolder(child) end
-	end
-	local wc = Workspace.ChildAdded:Connect(function(child)
-		if _ptpActive and _PTP_FOLDERS[child.Name] then _ptpHookFolder(child) end
-	end)
-	_ptpHooks[#_ptpHooks + 1] = wc
-end
-
--- Void Spam + 화면 고정 (_riv_vs_cam)
-local _voidConn = nil
-local _voidCamBound = false
-
-local function _unbindVoidCam()
-	_voidCamBound = false
-	pcall(function()
-		RunService:UnbindFromRenderStep("_riv_vs_cam")
 	end)
 end
 
@@ -1232,21 +536,24 @@ local function _applyVoidSpamAndCamLock()
 		_voidConn:Disconnect()
 		_voidConn = nil
 	end
-	_unbindVoidCam()
+	pcall(function() RunService:UnbindFromRenderStep("_riv_vs_cam") end)
 
-	local needVoid = Config.Ragebot.VoidSpam == true
-	local needCamLock = needVoid and (Config.Ragebot.CamLock ~= false)
-	if not needVoid then
+	if not Config.Ragebot.VoidSpam then
+		savedCam = nil
 		return
 	end
 
-	local savedCam = nil
-	if needCamLock then
-		_voidCamBound = true
-		RunService:BindToRenderStep("_riv_vs_cam", Enum.RenderPriority.Camera.Value + 1, function()
-			Camera = Workspace.CurrentCamera
-			if savedCam and Camera and Config.Ragebot.VoidSpam and Config.Ragebot.CamLock then
-				Camera.CFrame = savedCam
+	if Config.Ragebot.CamLock then
+		Camera = Workspace.CurrentCamera
+		if Camera then
+			savedCam = Camera.CFrame
+		end
+		RunService:BindToRenderStep("_riv_vs_cam", Enum.RenderPriority.Camera.Value + 2, function()
+			if Config.Ragebot.VoidSpam and Config.Ragebot.CamLock and savedCam then
+				Camera = Workspace.CurrentCamera
+				if Camera then
+					Camera.CFrame = savedCam
+				end
 			end
 		end)
 	end
@@ -1287,7 +594,6 @@ local function setVoidCamLock(enabled)
 	_applyVoidSpamAndCamLock()
 end
 
--- Ragebot Head-Hit Loop (With Immunity Check)
 local _rageConn = nil
 local _rageFovCircle = nil
 pcall(function()
@@ -1778,7 +1084,7 @@ env.RivalsCosmeticsCleanup = function()
 end
 
 -- ============================================================================
--- 6. ESP MODULE
+-- 6. ESP & DEMON AURA MODULE (Toggleable ON/OFF)
 -- ============================================================================
 local ESPFolder = Instance.new("Folder")
 ESPFolder.Name = "_CRUX_RivalsESP"
@@ -1873,6 +1179,527 @@ local function updateESP()
 end
 
 trackConn(Players.PlayerRemoving:Connect(removeESP))
+
+local AuraInstances = {}
+local AuraCharConn = nil
+
+local AURA_R6_MAP = {
+	UpperTorso = "Torso", LowerTorso = "Torso",
+	LeftUpperArm = "Left Arm", LeftLowerArm = "Left Arm", LeftHand = "Left Arm",
+	RightUpperArm = "Right Arm", RightLowerArm = "Right Arm", RightHand = "Right Arm",
+	LeftUpperLeg = "Left Leg", LeftLowerLeg = "Left Leg", LeftFoot = "Left Leg",
+	RightUpperLeg = "Right Leg", RightLowerLeg = "Right Leg", RightFoot = "Right Leg",
+}
+
+local function clearDemonAura()
+	for _, inst in ipairs(AuraInstances) do
+		pcall(function()
+			if inst and inst.Parent then
+				inst:Destroy()
+			end
+		end)
+	end
+	table.clear(AuraInstances)
+end
+
+local function trackAuraInst(inst)
+	if inst then
+		table.insert(AuraInstances, inst)
+	end
+	return inst
+end
+
+local function getAuraPart(char, name)
+	if not char then
+		return nil
+	end
+	return char:FindFirstChild(name)
+		or (AURA_R6_MAP[name] and char:FindFirstChild(AURA_R6_MAP[name]))
+		or char:FindFirstChild("HumanoidRootPart")
+end
+
+local function applyDemonAuraToCharacter(char)
+	clearDemonAura()
+	if not Config.Visuals.DemonAura or not char then
+		return
+	end
+
+	local rightArm = getAuraPart(char, "RightUpperArm")
+	local leftArm = getAuraPart(char, "LeftUpperArm")
+	local headPart = getAuraPart(char, "Head")
+	local torsoPart = getAuraPart(char, "UpperTorso")
+	if not (rightArm and leftArm and headPart and torsoPart) then
+		return
+	end
+
+	local v1 = trackAuraInst(Instance.new("Attachment"))
+	v1.Name = "CRUX_DemonAura_ArmR"
+	pcall(function() v1.Position = Vector3.new(0, -1, 0) end)
+	pcall(function() v1.Orientation = Vector3.new(0, 0, 0) end)
+	pcall(function() v1.CFrame = CFrame.new(0, -1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1) end)
+	v1.Parent = rightArm
+
+	local v2 = trackAuraInst(Instance.new("ParticleEmitter"))
+	v2.Name = "specs"
+	pcall(function() v2.Texture = "rbxassetid://8920075832" end)
+	pcall(function() v2.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(0.933333, 0.337255, 0.52549)), ColorSequenceKeypoint.new(1, Color3.new(0.933333, 0, 0.278431))}) end)
+	pcall(function() v2.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.1, 0.1), NumberSequenceKeypoint.new(1, 0.2, 0.1)}) end)
+	pcall(function() v2.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.7, 0.3), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v2.Lifetime = NumberRange.new(0.8, 1.7) end)
+	pcall(function() v2.Rate = 25 end)
+	pcall(function() v2.Speed = NumberRange.new(3, 3) end)
+	pcall(function() v2.Rotation = NumberRange.new(-360, 360) end)
+	pcall(function() v2.RotSpeed = NumberRange.new(-80, 80) end)
+	pcall(function() v2.SpreadAngle = Vector2.new(90, 90) end)
+	pcall(function() v2.LightEmission = 1 end)
+	pcall(function() v2.LightInfluence = 0 end)
+	pcall(function() v2.Brightness = 1 end)
+	pcall(function() v2.ZOffset = 0.6 end)
+	pcall(function() v2.LockedToPart = true end)
+	pcall(function() v2.EmissionDirection = Enum.NormalId.Top end)
+	pcall(function() v2.Orientation = Enum.ParticleOrientation.FacingCamera end)
+	pcall(function() v2.Drag = 5 end)
+	pcall(function() v2.Acceleration = Vector3.new(0, 8, 0) end)
+	pcall(function() v2.Squash = NumberSequence.new({NumberSequenceKeypoint.new(0, 0, 0.15), NumberSequenceKeypoint.new(1, 0, 3)}) end)
+	pcall(function() v2.TimeScale = 0.25 end)
+	pcall(function() v2.VelocityInheritance = 0 end)
+	pcall(function() v2.Shape = Enum.ParticleEmitterShape.Box end)
+	pcall(function() v2.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward end)
+	pcall(function() v2.ShapePartial = 1 end)
+	pcall(function() v2.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	pcall(function() v2.FlipbookLayout = Enum.ParticleFlipbookLayout.None end)
+	pcall(function() v2.Enabled = true end)
+	v2.Parent = v1
+
+	local v3 = trackAuraInst(Instance.new("ParticleEmitter"))
+	v3.Name = "flames"
+	pcall(function() v3.Texture = "http://www.roblox.com/asset/?id=5813586550" end)
+	pcall(function() v3.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(0.811765, 0.137255, 0.294118)), ColorSequenceKeypoint.new(1, Color3.new(1, 0, 0.231373))}) end)
+	pcall(function() v3.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.3, 0.2), NumberSequenceKeypoint.new(1, 0.6, 0.1)}) end)
+	pcall(function() v3.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.7, 0.259), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v3.Lifetime = NumberRange.new(0.8, 1.7) end)
+	pcall(function() v3.Rate = 60 end)
+	pcall(function() v3.Speed = NumberRange.new(2, 2) end)
+	pcall(function() v3.Rotation = NumberRange.new(-360, 360) end)
+	pcall(function() v3.RotSpeed = NumberRange.new(-80, 80) end)
+	pcall(function() v3.SpreadAngle = Vector2.new(90, 90) end)
+	pcall(function() v3.LightEmission = 1 end)
+	pcall(function() v3.LightInfluence = 0 end)
+	pcall(function() v3.Brightness = 4 end)
+	pcall(function() v3.ZOffset = 0.6 end)
+	pcall(function() v3.LockedToPart = true end)
+	pcall(function() v3.EmissionDirection = Enum.NormalId.Top end)
+	pcall(function() v3.Orientation = Enum.ParticleOrientation.FacingCamera end)
+	pcall(function() v3.Drag = 7 end)
+	pcall(function() v3.Acceleration = Vector3.new(0, 8, 0) end)
+	pcall(function() v3.Squash = NumberSequence.new({NumberSequenceKeypoint.new(0, 0, 0.15), NumberSequenceKeypoint.new(1, 0, 0.5)}) end)
+	pcall(function() v3.TimeScale = 0.65 end)
+	pcall(function() v3.VelocityInheritance = 0 end)
+	pcall(function() v3.Shape = Enum.ParticleEmitterShape.Box end)
+	pcall(function() v3.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward end)
+	pcall(function() v3.ShapePartial = 1 end)
+	pcall(function() v3.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	pcall(function() v3.FlipbookLayout = Enum.ParticleFlipbookLayout.None end)
+	pcall(function() v3.Enabled = true end)
+	v3.Parent = v1
+
+	local v4 = trackAuraInst(Instance.new("ParticleEmitter"))
+	v4.Name = "extra specs"
+	pcall(function() v4.Texture = "rbxassetid://8984297489" end)
+	pcall(function() v4.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(0.933333, 0.337255, 0.52549)), ColorSequenceKeypoint.new(1, Color3.new(0.933333, 0, 0.278431))}) end)
+	pcall(function() v4.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.3, 0.2), NumberSequenceKeypoint.new(1, 0.6, 0.1)}) end)
+	pcall(function() v4.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.4, 0.4), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v4.Lifetime = NumberRange.new(0.8, 1.7) end)
+	pcall(function() v4.Rate = 5 end)
+	pcall(function() v4.Speed = NumberRange.new(3, 3) end)
+	pcall(function() v4.Rotation = NumberRange.new(-360, 360) end)
+	pcall(function() v4.RotSpeed = NumberRange.new(-80, 80) end)
+	pcall(function() v4.SpreadAngle = Vector2.new(90, 90) end)
+	pcall(function() v4.LightEmission = 1 end)
+	pcall(function() v4.LightInfluence = 0 end)
+	pcall(function() v4.Brightness = 1 end)
+	pcall(function() v4.ZOffset = 0.6 end)
+	pcall(function() v4.LockedToPart = true end)
+	pcall(function() v4.EmissionDirection = Enum.NormalId.Top end)
+	pcall(function() v4.Orientation = Enum.ParticleOrientation.FacingCamera end)
+	pcall(function() v4.Drag = 5 end)
+	pcall(function() v4.Acceleration = Vector3.new(0, 8, 0) end)
+	pcall(function() v4.Squash = NumberSequence.new({NumberSequenceKeypoint.new(0, 0, 0.15), NumberSequenceKeypoint.new(1, 0, 0.5)}) end)
+	pcall(function() v4.TimeScale = 0.15 end)
+	pcall(function() v4.VelocityInheritance = 0 end)
+	pcall(function() v4.Shape = Enum.ParticleEmitterShape.Box end)
+	pcall(function() v4.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward end)
+	pcall(function() v4.ShapePartial = 1 end)
+	pcall(function() v4.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	pcall(function() v4.FlipbookLayout = Enum.ParticleFlipbookLayout.None end)
+	pcall(function() v4.Enabled = true end)
+	v4.Parent = v1
+
+	local v5 = trackAuraInst(Instance.new("ParticleEmitter"))
+	v5.Name = "smoke1"
+	pcall(function() v5.Texture = "rbxassetid://9075197234" end)
+	pcall(function() v5.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(0.478431, 0.027451, 0.215686)), ColorSequenceKeypoint.new(1, Color3.new(0.270588, 0, 0.298039))}) end)
+	pcall(function() v5.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.7, 0.2), NumberSequenceKeypoint.new(1, 1, 0.1)}) end)
+	pcall(function() v5.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.794118, 0.205882), NumberSequenceKeypoint.new(0.264574, 0.841176, 0.158824), NumberSequenceKeypoint.new(0.467115, 0.885294, 0.114706), NumberSequenceKeypoint.new(0.606876, 0.911765, 0.0882353), NumberSequenceKeypoint.new(0.701046, 0.932353, 0.067647), NumberSequenceKeypoint.new(0.80867, 0.955882, 0.0441176), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v5.Lifetime = NumberRange.new(1.4, 2.7) end)
+	pcall(function() v5.Rate = 37.5 end)
+	pcall(function() v5.Speed = NumberRange.new(3, 3) end)
+	pcall(function() v5.Rotation = NumberRange.new(-360, 360) end)
+	pcall(function() v5.RotSpeed = NumberRange.new(-80, 80) end)
+	pcall(function() v5.SpreadAngle = Vector2.new(90, 90) end)
+	pcall(function() v5.LightEmission = 0.075 end)
+	pcall(function() v5.LightInfluence = 0 end)
+	pcall(function() v5.Brightness = 0.075 end)
+	pcall(function() v5.ZOffset = 0.7 end)
+	pcall(function() v5.LockedToPart = true end)
+	pcall(function() v5.EmissionDirection = Enum.NormalId.Top end)
+	pcall(function() v5.Orientation = Enum.ParticleOrientation.FacingCamera end)
+	pcall(function() v5.Drag = 7 end)
+	pcall(function() v5.Acceleration = Vector3.new(0, 5, 0) end)
+	pcall(function() v5.Squash = NumberSequence.new({NumberSequenceKeypoint.new(0, 0, 0.15), NumberSequenceKeypoint.new(1, 0, 0.15)}) end)
+	pcall(function() v5.TimeScale = 0.45 end)
+	pcall(function() v5.VelocityInheritance = 0 end)
+	pcall(function() v5.Shape = Enum.ParticleEmitterShape.Box end)
+	pcall(function() v5.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward end)
+	pcall(function() v5.ShapePartial = 1 end)
+	pcall(function() v5.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	pcall(function() v5.FlipbookLayout = Enum.ParticleFlipbookLayout.None end)
+	pcall(function() v5.Enabled = true end)
+	v5.Parent = v1
+
+	local v6 = trackAuraInst(Instance.new("Attachment"))
+	v6.Name = "CRUX_DemonAura_ArmL"
+	pcall(function() v6.Position = Vector3.new(0, -1, 0) end)
+	pcall(function() v6.Orientation = Vector3.new(0, 0, 0) end)
+	pcall(function() v6.CFrame = CFrame.new(0, -1, 0, 1, 0, 0, 0, 1, 0, 0, 0, 1) end)
+	v6.Parent = leftArm
+
+	local v7 = trackAuraInst(Instance.new("ParticleEmitter"))
+	v7.Name = "specs"
+	pcall(function() v7.Texture = "rbxassetid://8920075832" end)
+	pcall(function() v7.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(0.933333, 0.337255, 0.52549)), ColorSequenceKeypoint.new(1, Color3.new(0.933333, 0, 0.278431))}) end)
+	pcall(function() v7.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.1, 0.1), NumberSequenceKeypoint.new(1, 0.2, 0.1)}) end)
+	pcall(function() v7.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.7, 0.3), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v7.Lifetime = NumberRange.new(0.8, 1.7) end)
+	pcall(function() v7.Rate = 25 end)
+	pcall(function() v7.Speed = NumberRange.new(3, 3) end)
+	pcall(function() v7.Rotation = NumberRange.new(-360, 360) end)
+	pcall(function() v7.RotSpeed = NumberRange.new(-80, 80) end)
+	pcall(function() v7.SpreadAngle = Vector2.new(90, 90) end)
+	pcall(function() v7.LightEmission = 1 end)
+	pcall(function() v7.LightInfluence = 0 end)
+	pcall(function() v7.Brightness = 1 end)
+	pcall(function() v7.ZOffset = 0.6 end)
+	pcall(function() v7.LockedToPart = true end)
+	pcall(function() v7.EmissionDirection = Enum.NormalId.Top end)
+	pcall(function() v7.Orientation = Enum.ParticleOrientation.FacingCamera end)
+	pcall(function() v7.Drag = 5 end)
+	pcall(function() v7.Acceleration = Vector3.new(0, 8, 0) end)
+	pcall(function() v7.Squash = NumberSequence.new({NumberSequenceKeypoint.new(0, 0, 0.15), NumberSequenceKeypoint.new(1, 0, 3)}) end)
+	pcall(function() v7.TimeScale = 0.25 end)
+	pcall(function() v7.VelocityInheritance = 0 end)
+	pcall(function() v7.Shape = Enum.ParticleEmitterShape.Box end)
+	pcall(function() v7.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward end)
+	pcall(function() v7.ShapePartial = 1 end)
+	pcall(function() v7.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	pcall(function() v7.FlipbookLayout = Enum.ParticleFlipbookLayout.None end)
+	pcall(function() v7.Enabled = true end)
+	v7.Parent = v6
+
+	local v8 = trackAuraInst(Instance.new("ParticleEmitter"))
+	v8.Name = "smoke1"
+	pcall(function() v8.Texture = "rbxassetid://9075197234" end)
+	pcall(function() v8.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(0.478431, 0.027451, 0.215686)), ColorSequenceKeypoint.new(1, Color3.new(0.270588, 0, 0.298039))}) end)
+	pcall(function() v8.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.7, 0.2), NumberSequenceKeypoint.new(1, 1, 0.1)}) end)
+	pcall(function() v8.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.794118, 0.205882), NumberSequenceKeypoint.new(0.264574, 0.841176, 0.158824), NumberSequenceKeypoint.new(0.467115, 0.885294, 0.114706), NumberSequenceKeypoint.new(0.606876, 0.911765, 0.0882353), NumberSequenceKeypoint.new(0.701046, 0.932353, 0.067647), NumberSequenceKeypoint.new(0.80867, 0.955882, 0.0441176), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v8.Lifetime = NumberRange.new(1.4, 2.7) end)
+	pcall(function() v8.Rate = 37.5 end)
+	pcall(function() v8.Speed = NumberRange.new(3, 3) end)
+	pcall(function() v8.Rotation = NumberRange.new(-360, 360) end)
+	pcall(function() v8.RotSpeed = NumberRange.new(-80, 80) end)
+	pcall(function() v8.SpreadAngle = Vector2.new(90, 90) end)
+	pcall(function() v8.LightEmission = 0.075 end)
+	pcall(function() v8.LightInfluence = 0 end)
+	pcall(function() v8.Brightness = 0.075 end)
+	pcall(function() v8.ZOffset = 0.7 end)
+	pcall(function() v8.LockedToPart = true end)
+	pcall(function() v8.EmissionDirection = Enum.NormalId.Top end)
+	pcall(function() v8.Orientation = Enum.ParticleOrientation.FacingCamera end)
+	pcall(function() v8.Drag = 7 end)
+	pcall(function() v8.Acceleration = Vector3.new(0, 5, 0) end)
+	pcall(function() v8.Squash = NumberSequence.new({NumberSequenceKeypoint.new(0, 0, 0.15), NumberSequenceKeypoint.new(1, 0, 0.15)}) end)
+	pcall(function() v8.TimeScale = 0.45 end)
+	pcall(function() v8.VelocityInheritance = 0 end)
+	pcall(function() v8.Shape = Enum.ParticleEmitterShape.Box end)
+	pcall(function() v8.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward end)
+	pcall(function() v8.ShapePartial = 1 end)
+	pcall(function() v8.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	pcall(function() v8.FlipbookLayout = Enum.ParticleFlipbookLayout.None end)
+	pcall(function() v8.Enabled = true end)
+	v8.Parent = v6
+
+	local v9 = trackAuraInst(Instance.new("ParticleEmitter"))
+	v9.Name = "extra specs"
+	pcall(function() v9.Texture = "rbxassetid://8984297489" end)
+	pcall(function() v9.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(0.933333, 0.337255, 0.52549)), ColorSequenceKeypoint.new(1, Color3.new(0.933333, 0, 0.278431))}) end)
+	pcall(function() v9.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.3, 0.2), NumberSequenceKeypoint.new(1, 0.6, 0.1)}) end)
+	pcall(function() v9.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.4, 0.4), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v9.Lifetime = NumberRange.new(0.8, 1.7) end)
+	pcall(function() v9.Rate = 5 end)
+	pcall(function() v9.Speed = NumberRange.new(3, 3) end)
+	pcall(function() v9.Rotation = NumberRange.new(-360, 360) end)
+	pcall(function() v9.RotSpeed = NumberRange.new(-80, 80) end)
+	pcall(function() v9.SpreadAngle = Vector2.new(90, 90) end)
+	pcall(function() v9.LightEmission = 1 end)
+	pcall(function() v9.LightInfluence = 0 end)
+	pcall(function() v9.Brightness = 1 end)
+	pcall(function() v9.ZOffset = 0.6 end)
+	pcall(function() v9.LockedToPart = true end)
+	pcall(function() v9.EmissionDirection = Enum.NormalId.Top end)
+	pcall(function() v9.Orientation = Enum.ParticleOrientation.FacingCamera end)
+	pcall(function() v9.Drag = 5 end)
+	pcall(function() v9.Acceleration = Vector3.new(0, 8, 0) end)
+	pcall(function() v9.Squash = NumberSequence.new({NumberSequenceKeypoint.new(0, 0, 0.15), NumberSequenceKeypoint.new(1, 0, 0.5)}) end)
+	pcall(function() v9.TimeScale = 0.15 end)
+	pcall(function() v9.VelocityInheritance = 0 end)
+	pcall(function() v9.Shape = Enum.ParticleEmitterShape.Box end)
+	pcall(function() v9.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward end)
+	pcall(function() v9.ShapePartial = 1 end)
+	pcall(function() v9.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	pcall(function() v9.FlipbookLayout = Enum.ParticleFlipbookLayout.None end)
+	pcall(function() v9.Enabled = true end)
+	v9.Parent = v6
+
+	local v10 = trackAuraInst(Instance.new("ParticleEmitter"))
+	v10.Name = "flames"
+	pcall(function() v10.Texture = "http://www.roblox.com/asset/?id=5813586550" end)
+	pcall(function() v10.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(0.811765, 0.137255, 0.294118)), ColorSequenceKeypoint.new(1, Color3.new(1, 0, 0.231373))}) end)
+	pcall(function() v10.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.3, 0.2), NumberSequenceKeypoint.new(1, 0.6, 0.1)}) end)
+	pcall(function() v10.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.7, 0.259), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v10.Lifetime = NumberRange.new(0.8, 1.7) end)
+	pcall(function() v10.Rate = 60 end)
+	pcall(function() v10.Speed = NumberRange.new(2, 2) end)
+	pcall(function() v10.Rotation = NumberRange.new(-360, 360) end)
+	pcall(function() v10.RotSpeed = NumberRange.new(-80, 80) end)
+	pcall(function() v10.SpreadAngle = Vector2.new(90, 90) end)
+	pcall(function() v10.LightEmission = 1 end)
+	pcall(function() v10.LightInfluence = 0 end)
+	pcall(function() v10.Brightness = 4 end)
+	pcall(function() v10.ZOffset = 0.6 end)
+	pcall(function() v10.LockedToPart = true end)
+	pcall(function() v10.EmissionDirection = Enum.NormalId.Top end)
+	pcall(function() v10.Orientation = Enum.ParticleOrientation.FacingCamera end)
+	pcall(function() v10.Drag = 7 end)
+	pcall(function() v10.Acceleration = Vector3.new(0, 8, 0) end)
+	pcall(function() v10.Squash = NumberSequence.new({NumberSequenceKeypoint.new(0, 0, 0.15), NumberSequenceKeypoint.new(1, 0, 0.5)}) end)
+	pcall(function() v10.TimeScale = 0.65 end)
+	pcall(function() v10.VelocityInheritance = 0 end)
+	pcall(function() v10.Shape = Enum.ParticleEmitterShape.Box end)
+	pcall(function() v10.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward end)
+	pcall(function() v10.ShapePartial = 1 end)
+	pcall(function() v10.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	pcall(function() v10.FlipbookLayout = Enum.ParticleFlipbookLayout.None end)
+	pcall(function() v10.Enabled = true end)
+	v10.Parent = v6
+
+	local v11 = trackAuraInst(Instance.new("Attachment"))
+	v11.Name = "CRUX_DemonAura_EyeL"
+	pcall(function() v11.Position = Vector3.new(-0.114998, 0.275, -0.638573) end)
+	pcall(function() v11.Orientation = Vector3.new(0, 0, 0) end)
+	pcall(function() v11.CFrame = CFrame.new(-0.114998, 0.275, -0.638573, 1, 0, 0, 0, 1, 0, 0, 0, 1) end)
+	v11.Parent = headPart
+
+	local v12 = trackAuraInst(Instance.new("ParticleEmitter"))
+	v12.Name = "glow"
+	pcall(function() v12.Texture = "rbxassetid://9075230254" end)
+	pcall(function() v12.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(1, 0.172549, 0.6)), ColorSequenceKeypoint.new(1, Color3.new(0.615686, 0, 1))}) end)
+	pcall(function() v12.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.1, 0.075), NumberSequenceKeypoint.new(1, 0.2, 0.2)}) end)
+	pcall(function() v12.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.2, 0.2), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v12.Lifetime = NumberRange.new(0.7, 1.8) end)
+	pcall(function() v12.Rate = 25 end)
+	pcall(function() v12.Speed = NumberRange.new(0, 0) end)
+	pcall(function() v12.Rotation = NumberRange.new(-70, 70) end)
+	pcall(function() v12.RotSpeed = NumberRange.new(-120, 120) end)
+	pcall(function() v12.SpreadAngle = Vector2.new(0, 0) end)
+	pcall(function() v12.LightEmission = 1 end)
+	pcall(function() v12.LightInfluence = 0 end)
+	pcall(function() v12.Brightness = 1 end)
+	pcall(function() v12.ZOffset = 0.35 end)
+	pcall(function() v12.LockedToPart = true end)
+	pcall(function() v12.EmissionDirection = Enum.NormalId.Top end)
+	pcall(function() v12.Orientation = Enum.ParticleOrientation.FacingCamera end)
+	pcall(function() v12.Drag = 0 end)
+	pcall(function() v12.Acceleration = Vector3.new(-1, 0.33, 0.66) end)
+	pcall(function() v12.Squash = NumberSequence.new({NumberSequenceKeypoint.new(0, -0.2, 0.3), NumberSequenceKeypoint.new(1, -0.2, 0.2)}) end)
+	pcall(function() v12.TimeScale = 0.65 end)
+	pcall(function() v12.VelocityInheritance = 0 end)
+	pcall(function() v12.Shape = Enum.ParticleEmitterShape.Box end)
+	pcall(function() v12.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward end)
+	pcall(function() v12.ShapePartial = 1 end)
+	pcall(function() v12.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	pcall(function() v12.FlipbookLayout = Enum.ParticleFlipbookLayout.None end)
+	pcall(function() v12.Enabled = true end)
+	v12.Parent = v11
+
+	local v13 = trackAuraInst(Instance.new("ParticleEmitter"))
+	v13.Name = "Shine"
+	pcall(function() v13.Texture = "rbxassetid://8966830600" end)
+	pcall(function() v13.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(1, 0.0117647, 0.572549)), ColorSequenceKeypoint.new(1, Color3.new(1, 0.0117647, 0.572549))}) end)
+	pcall(function() v13.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 1, 0), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v13.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1, 0), NumberSequenceKeypoint.new(0.1, 0, 0), NumberSequenceKeypoint.new(0.234679, 0.0323529, 0), NumberSequenceKeypoint.new(0.389387, 0.144118, 0), NumberSequenceKeypoint.new(0.483558, 0.329412, 0), NumberSequenceKeypoint.new(0.591181, 0.573529, 0), NumberSequenceKeypoint.new(0.680867, 0.820588, 0), NumberSequenceKeypoint.new(0.752616, 0.920588, 0), NumberSequenceKeypoint.new(0.837818, 0.964706, 0), NumberSequenceKeypoint.new(1, 0.988235, 0)}) end)
+	pcall(function() v13.Lifetime = NumberRange.new(5, 5) end)
+	pcall(function() v13.Rate = 0.15 end)
+	pcall(function() v13.Speed = NumberRange.new(0, 0) end)
+	pcall(function() v13.Rotation = NumberRange.new(-360, 360) end)
+	pcall(function() v13.RotSpeed = NumberRange.new(50, 50) end)
+	pcall(function() v13.SpreadAngle = Vector2.new(0, 0) end)
+	pcall(function() v13.LightEmission = 1 end)
+	pcall(function() v13.LightInfluence = 0 end)
+	pcall(function() v13.Brightness = 9.465 end)
+	pcall(function() v13.ZOffset = 1 end)
+	pcall(function() v13.LockedToPart = true end)
+	pcall(function() v13.EmissionDirection = Enum.NormalId.Top end)
+	pcall(function() v13.Orientation = Enum.ParticleOrientation.FacingCameraWorldUp end)
+	pcall(function() v13.Drag = 0 end)
+	pcall(function() v13.Acceleration = Vector3.new(0, 0, 0) end)
+	pcall(function() v13.Squash = NumberSequence.new({NumberSequenceKeypoint.new(0, 0, 0), NumberSequenceKeypoint.new(0.418535, -0.0882354, 0), NumberSequenceKeypoint.new(0.560538, -0.211765, 0), NumberSequenceKeypoint.new(0.670404, -0.741177, 0), NumberSequenceKeypoint.new(0.743647, -1.8, 0), NumberSequenceKeypoint.new(0.769058, -3, 0), NumberSequenceKeypoint.new(1, -3, 0)}) end)
+	pcall(function() v13.TimeScale = 0.85 end)
+	pcall(function() v13.VelocityInheritance = 0 end)
+	pcall(function() v13.Shape = Enum.ParticleEmitterShape.Box end)
+	pcall(function() v13.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward end)
+	pcall(function() v13.ShapePartial = 1 end)
+	pcall(function() v13.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	pcall(function() v13.FlipbookLayout = Enum.ParticleFlipbookLayout.None end)
+	pcall(function() v13.Enabled = true end)
+	v13.Parent = v11
+
+	local v14 = trackAuraInst(Instance.new("PointLight"))
+	v14.Name = "PointLight"
+	pcall(function() v14.Color = Color3.new(1, 0.2, 0.505882) end)
+	pcall(function() v14.Brightness = 7 end)
+	pcall(function() v14.Range = 4 end)
+	pcall(function() v14.Shadows = true end)
+	pcall(function() v14.Enabled = true end)
+	v14.Parent = v11
+
+	local v15 = trackAuraInst(Instance.new("Attachment"))
+	v15.Name = "CRUX_DemonAura_EyeR"
+	pcall(function() v15.Position = Vector3.new(0.115002, 0.275, -0.638573) end)
+	pcall(function() v15.Orientation = Vector3.new(0, 0, 0) end)
+	pcall(function() v15.CFrame = CFrame.new(0.115002, 0.275, -0.638573, 1, 0, 0, 0, 1, 0, 0, 0, 1) end)
+	v15.Parent = headPart
+
+	local v16 = trackAuraInst(Instance.new("ParticleEmitter"))
+	v16.Name = "glow"
+	pcall(function() v16.Texture = "rbxassetid://9075230254" end)
+	pcall(function() v16.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(1, 0.172549, 0.6)), ColorSequenceKeypoint.new(1, Color3.new(0.615686, 0, 1))}) end)
+	pcall(function() v16.Size = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.1, 0.075), NumberSequenceKeypoint.new(1, 0.2, 0.2)}) end)
+	pcall(function() v16.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 0.2, 0.2), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v16.Lifetime = NumberRange.new(0.7, 1.8) end)
+	pcall(function() v16.Rate = 25 end)
+	pcall(function() v16.Speed = NumberRange.new(0, 0) end)
+	pcall(function() v16.Rotation = NumberRange.new(-70, 70) end)
+	pcall(function() v16.RotSpeed = NumberRange.new(-120, 120) end)
+	pcall(function() v16.SpreadAngle = Vector2.new(0, 0) end)
+	pcall(function() v16.LightEmission = 1 end)
+	pcall(function() v16.LightInfluence = 0 end)
+	pcall(function() v16.Brightness = 1 end)
+	pcall(function() v16.ZOffset = 0.35 end)
+	pcall(function() v16.LockedToPart = true end)
+	pcall(function() v16.EmissionDirection = Enum.NormalId.Top end)
+	pcall(function() v16.Orientation = Enum.ParticleOrientation.FacingCamera end)
+	pcall(function() v16.Drag = 0 end)
+	pcall(function() v16.Acceleration = Vector3.new(1, 0.33, 0.66) end)
+	pcall(function() v16.Squash = NumberSequence.new({NumberSequenceKeypoint.new(0, -0.2, 0.3), NumberSequenceKeypoint.new(1, -0.2, 0.2)}) end)
+	pcall(function() v16.TimeScale = 0.65 end)
+	pcall(function() v16.VelocityInheritance = 0 end)
+	pcall(function() v16.Shape = Enum.ParticleEmitterShape.Box end)
+	pcall(function() v16.ShapeInOut = Enum.ParticleEmitterShapeInOut.Outward end)
+	pcall(function() v16.ShapePartial = 1 end)
+	pcall(function() v16.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume end)
+	pcall(function() v16.FlipbookLayout = Enum.ParticleFlipbookLayout.None end)
+	pcall(function() v16.Enabled = true end)
+	v16.Parent = v15
+
+	local v17 = trackAuraInst(Instance.new("PointLight"))
+	v17.Name = "PointLight"
+	pcall(function() v17.Color = Color3.new(1, 0.2, 0.505882) end)
+	pcall(function() v17.Brightness = 7 end)
+	pcall(function() v17.Range = 4 end)
+	pcall(function() v17.Shadows = true end)
+	pcall(function() v17.Enabled = true end)
+	v17.Parent = v15
+
+	local v18 = trackAuraInst(Instance.new("PointLight"))
+	v18.Name = "CRUX_DemonAura_TorsoLight"
+	pcall(function() v18.Color = Color3.new(0.933333, 0, 1) end)
+	pcall(function() v18.Brightness = 2 end)
+	pcall(function() v18.Range = 10 end)
+	pcall(function() v18.Shadows = false end)
+	pcall(function() v18.Enabled = true end)
+	v18.Parent = torsoPart
+
+	local v19 = trackAuraInst(Instance.new("Beam"))
+	v19.Name = "First"
+	pcall(function() v19.Texture = "rbxassetid://8971465962" end)
+	pcall(function() v19.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(1, 0.0470588, 0.141176)), ColorSequenceKeypoint.new(1, Color3.new(1, 0.0470588, 0.141176))}) end)
+	pcall(function() v19.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1, 0), NumberSequenceKeypoint.new(0.109118, 0.0470588, 0), NumberSequenceKeypoint.new(0.240658, 0.0647058, 0), NumberSequenceKeypoint.new(0.431988, 0.229412, 0), NumberSequenceKeypoint.new(0.607623, 0.517647, 0), NumberSequenceKeypoint.new(0.705531, 0.782353, 0), NumberSequenceKeypoint.new(0.7713, 0.917647, 0), NumberSequenceKeypoint.new(0.844544, 0.973529, 0), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v19.Width0 = 1.4 end)
+	pcall(function() v19.Width1 = 1.4 end)
+	pcall(function() v19.CurveSize0 = 0 end)
+	pcall(function() v19.CurveSize1 = 0 end)
+	pcall(function() v19.TextureSpeed = 0.4 end)
+	pcall(function() v19.TextureLength = 0.2 end)
+	pcall(function() v19.TextureMode = Enum.TextureMode.Stretch end)
+	pcall(function() v19.LightEmission = 0.3 end)
+	pcall(function() v19.LightInfluence = 0 end)
+	pcall(function() v19.Brightness = 1 end)
+	pcall(function() v19.FaceCamera = false end)
+	pcall(function() v19.Segments = 10 end)
+	pcall(function() v19.ZOffset = 0 end)
+	pcall(function() v19.Enabled = true end)
+	v19.Parent = torsoPart
+
+	local v20 = trackAuraInst(Instance.new("Beam"))
+	v20.Name = "Second"
+	pcall(function() v20.Texture = "rbxassetid://8971465962" end)
+	pcall(function() v20.Color = ColorSequence.new({ColorSequenceKeypoint.new(0, Color3.new(1, 0.0470588, 0.141176)), ColorSequenceKeypoint.new(1, Color3.new(1, 0.0470588, 0.141176))}) end)
+	pcall(function() v20.Transparency = NumberSequence.new({NumberSequenceKeypoint.new(0, 1, 0), NumberSequenceKeypoint.new(0.0956652, 0.0382352, 0), NumberSequenceKeypoint.new(0.147982, 0.0264705, 0), NumberSequenceKeypoint.new(0.230942, 0.0705882, 0), NumberSequenceKeypoint.new(0.339312, 0.226471, 0), NumberSequenceKeypoint.new(0.458146, 0.497059, 0), NumberSequenceKeypoint.new(0.61136, 0.808824, 0), NumberSequenceKeypoint.new(0.742152, 0.967647, 0), NumberSequenceKeypoint.new(0.9, 1, 0), NumberSequenceKeypoint.new(1, 1, 0)}) end)
+	pcall(function() v20.Width0 = 1.4 end)
+	pcall(function() v20.Width1 = 1.4 end)
+	pcall(function() v20.CurveSize0 = 0 end)
+	pcall(function() v20.CurveSize1 = 0 end)
+	pcall(function() v20.TextureSpeed = -0.4 end)
+	pcall(function() v20.TextureLength = 0.2 end)
+	pcall(function() v20.TextureMode = Enum.TextureMode.Stretch end)
+	pcall(function() v20.LightEmission = 0.3 end)
+	pcall(function() v20.LightInfluence = 0 end)
+	pcall(function() v20.Brightness = 1 end)
+	pcall(function() v20.FaceCamera = false end)
+	pcall(function() v20.Segments = 10 end)
+	pcall(function() v20.ZOffset = 0 end)
+	pcall(function() v20.Enabled = true end)
+	v20.Parent = torsoPart
+end
+
+local function setDemonAura(enabled)
+	Config.Visuals.DemonAura = enabled == true
+	if Config.Visuals.DemonAura then
+		if LocalPlayer.Character then
+			applyDemonAuraToCharacter(LocalPlayer.Character)
+		end
+		if not AuraCharConn then
+			AuraCharConn = trackConn(LocalPlayer.CharacterAdded:Connect(function(newChar)
+				if Config.Visuals.DemonAura then
+					task.wait(0.2)
+					applyDemonAuraToCharacter(newChar)
+				end
+			end))
+		end
+	else
+		clearDemonAura()
+	end
+end
 
 -- ============================================================================
 -- 7. CONFIG MANAGER (Create / Save / Load / Delete + Disk & Memory Store)
@@ -1982,9 +1809,9 @@ local function deleteConfigByName(rawName)
 	return true, "Deleted config '" .. name .. "'."
 end
 
-local applyMobileTogglePosition -- forward declaration
-local applyUISizeAndScale -- forward declaration
-local rebuildCurrentPage -- forward declaration
+local applyMobileTogglePosition
+local applyUISizeAndScale
+local rebuildCurrentPage
 
 local function loadConfigByName(rawName)
 	local name = sanitizeConfigName(rawName)
@@ -2020,6 +1847,7 @@ local function loadConfigByName(rawName)
 	setRagebot(Config.Ragebot.Enabled == true)
 	setVoidSpam(Config.Ragebot.VoidSpam == true)
 	setDesync(Config.Ragebot.Desync == true)
+	setDemonAura(Config.Visuals and Config.Visuals.DemonAura == true)
 	setCosmeticsUnlock(Config.Cosmetics.UnlockAll == true)
 
 	if type(applyMobileTogglePosition) == "function" then
@@ -2036,7 +1864,7 @@ local function loadConfigByName(rawName)
 end
 
 -- ============================================================================
--- 8. CRUX UI (Compact Mobile Scale + Resizable + Mobile Toggle + Unload + Config)
+-- 8. CRUX UI
 -- ============================================================================
 local theme = {
 	bg = Color3.fromRGB(0, 0, 0),
@@ -2155,7 +1983,6 @@ local nav = make("ScrollingFrame", {
 }, sidebar)
 make("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }, nav)
 
--- Mobile Toggle Button + Position Switcher
 local mobileToggle = make("TextButton", {
 	Name = "MobileToggle",
 	Size = UDim2.fromOffset(92, 30),
@@ -2200,7 +2027,6 @@ mobileToggle.Activated:Connect(function()
 	mobileToggle.Text = main.Visible and "CRUX • HIDE" or "CRUX • SHOW"
 end)
 
--- Bottom-Right Resize Grip Handle (Touch-friendly)
 local gripSize = isMobile and 30 or 22
 local resizeGrip = make("TextButton", {
 	Name = "ResizeGrip",
@@ -2295,11 +2121,11 @@ local function section(parent, title)
 		Size = UDim2.new(1, -20, 1, -48),
 		BackgroundTransparency = 1,
 	}, box)
-	local list = make("UIListLayout", {
+	make("UIListLayout", {
 		Padding = UDim.new(0, 6),
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}, body)
-	return box, body, list
+	return box, body
 end
 
 local function row(parent, height)
@@ -2878,7 +2704,12 @@ local function buildSimplePage(name)
 	local a, b = section(l, name)
 	a.Size = UDim2.new(1, 0, 0, 325)
 
-	if name == "Cosmetics" then
+	if name == "Visuals" then
+		toggle(b, "Demon Aura", Config.Visuals.DemonAura, function(v)
+			setDemonAura(v)
+		end)
+		label(b, "Toggles Demon Aura particles, lights, and beams on your character and persists across respawns.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 50)
+	elseif name == "Cosmetics" then
 		toggle(b, "Unlock All Cosmetics", Config.Cosmetics.UnlockAll, function(v)
 			setCosmeticsUnlock(v)
 		end)
@@ -2980,7 +2811,6 @@ end
 
 buildCombat()
 
--- Drag window by header
 local dragging, dragStart, startPos, dragInput = false, nil, nil, nil
 header.InputBegan:Connect(function(i)
 	if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
@@ -3098,6 +2928,7 @@ env.CRUX_Cleanup = function()
 	setRagebot(false)
 	setVoidSpam(false)
 	setDesync(false)
+	setDemonAura(false)
 	setCosmeticsUnlock(false)
 
 	pcall(function() RunService:UnbindFromRenderStep("crux_ragebot_aim") end)
