@@ -1,4 +1,4 @@
--- CRUX Integrated Script (Compact Mobile UI + Scale Slider & Presets + Resizable UI + Mobile Toggle + Aimbot/SilentAim/Fastshot/Ragebot/Cosmetics + Unload + Config Manager)
+-- CRUX Integrated Script (Compact Mobile UI + Scale Slider & Presets + Resizable UI + Mobile Toggle + Ragebot/VoidSpam/Desync/CamLock + Aimbot/SilentAim/Fastshot/Cosmetics + Unload + Config Manager)
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -66,14 +66,15 @@ local Config = {
 	},
 	Ragebot = {
 		Enabled = false,
-		Fov = 180,
-		Smooth = 1,
+		VoidSpam = false,
+		CamLock = true,
+		Desync = false,
+		ProjTP = true,
+		Fov = 250,
 		TeamCheck = true,
-		AboveHeight = 6,
-		AboveBackOffset = 1.5,
-		TriggerDelay = 0.1,
+		VoidY = -100,
+		VoidXZ = 30,
 		MaxDistance = 1000,
-		TargetPriority = "Closest to crosshair",
 	},
 	FOV = {
 		Show = true,
@@ -820,231 +821,377 @@ local function setFastshot(enabled)
 end
 
 -- ============================================================================
--- 4. RAGEBOT MODULE (Toggleable ON/OFF)
+-- 4. RAGEBOT + VOID SPAM + DESYNC + CAM LOCK MODULE (Extracted from ㅁㅇ.txt)
 -- ============================================================================
-local RB_Target = nil
-local RB_TriggerSince = nil
-local RB_LastTpPos = nil
-local RB_StuckCount = 0
-local RB_NotifiedStuck = false
-local RB_ReportedNoFire = false
+local _rbUseItemRemote = nil
+local _rbSsEnum = nil
+local _rbFighterCtrl = FighterController
 
-local function RB_RootOf(char)
-	if not char then return nil end
-	local r = char:FindFirstChild("HumanoidRootPart")
-		or char.PrimaryPart
-		or char:FindFirstChild("UpperTorso")
-		or char:FindFirstChild("Torso")
-	if r and r:IsA("BasePart") then return r end
-	return nil
+pcall(function()
+	local rep = ReplicatedStorage:FindFirstChild("Remotes")
+	local fighterRem = rep and rep:FindFirstChild("Replication") and rep.Replication:FindFirstChild("Fighter")
+	if fighterRem then
+		_rbUseItemRemote = fighterRem:FindFirstChild("UseItem")
+	end
+	local scripts = LocalPlayer:FindFirstChild("PlayerScripts")
+	if scripts then
+		if not _rbFighterCtrl then
+			_rbFighterCtrl = safeRequire(scripts:FindFirstChild("Controllers") and scripts.Controllers:FindFirstChild("FighterController"))
+		end
+	end
+	local repMods = ReplicatedStorage:FindFirstChild("Modules")
+	local enumLib = safeRequire(repMods and repMods:FindFirstChild("EnumLibrary"))
+	if enumLib and type(enumLib.ToEnum) == "function" then
+		_rbSsEnum = enumLib:ToEnum("StartShooting")
+	end
+end)
+
+local function _rbGetEquippedObjId()
+	if not _rbFighterCtrl then return nil end
+	local lf = _rbFighterCtrl.LocalFighter
+	if not lf then return nil end
+	local item = lf.EquippedItem
+	if not item then return nil end
+	local ok, id = pcall(function() return item:Get("ObjectID") end)
+	if ok and id then return id end
+	ok, id = pcall(function() return item.Data and item.Data.ObjectID end)
+	return ok and id or nil
 end
 
-local function RB_Alive(char)
-	local h = char and char:FindFirstChildOfClass("Humanoid")
-	if h then return h.Health > 0 end
-	return RB_RootOf(char) ~= nil
+local function _rbBuildShotData(originPos, targetPart)
+	local targetPos = targetPart.Position
+	local lookCF = CFrame.lookAt(originPos, targetPos)
+	local lX, lY, lZ = lookCF:ToOrientation()
+	local originStruct = {
+		[utf8.char(0)] = originPos.X, [utf8.char(1)] = originPos.Y, [utf8.char(2)] = originPos.Z,
+		[utf8.char(3)] = lX, [utf8.char(4)] = lY, [utf8.char(5)] = lZ,
+	}
+	local relCF = targetPart.CFrame:ToObjectSpace(CFrame.new(targetPos))
+	local rX, rY, rZ = relCF:ToOrientation()
+	return {
+		[utf8.char(1)] = {
+			[utf8.char(0)] = originStruct,
+			[utf8.char(1)] = originStruct,
+			[utf8.char(2)] = targetPart,
+			[utf8.char(3)] = {
+				[utf8.char(0)] = relCF.X, [utf8.char(1)] = relCF.Y, [utf8.char(2)] = relCF.Z,
+				[utf8.char(3)] = rX, [utf8.char(4)] = rY, [utf8.char(5)] = rZ,
+			},
+		},
+	}
 end
 
-local function RB_ValidEnemy(plr)
-	if not plr or plr == LocalPlayer or not plr.Character or not RB_Alive(plr.Character) then
+local function _rbIsValidEnemy(plr)
+	if not plr or plr == LocalPlayer or not isAliveCharacter(plr.Character) then
 		return false
 	end
-	if Config.Ragebot.TeamCheck then
-		if plr.Team ~= nil and LocalPlayer.Team ~= nil and plr.Team == LocalPlayer.Team then
-			return false
-		end
-		if not isEnemyPlayer(plr) then
-			return false
-		end
+	if Config.Ragebot.TeamCheck and not isEnemyPlayer(plr) then
+		return false
 	end
 	return true
 end
 
-local function RB_AngleBetween(a, b)
-	return math.deg(math.acos(math.clamp(a.Unit:Dot(b.Unit), -1, 1)))
-end
-
-local function RB_PriorityKey()
-	if Config.Ragebot.TargetPriority == "Closest distance" then return "dist" end
-	if Config.Ragebot.TargetPriority == "Lowest health" then return "hp" end
-	return "ang"
-end
-
-local function RB_FlatLook(targetRoot)
-	local look = targetRoot.CFrame.LookVector
-	local flat = Vector3.new(look.X, 0, look.Z)
-	if flat.Magnitude < 0.01 then flat = Vector3.new(0, 0, -1) end
-	return flat.Unit
-end
-
-local function RB_AboveCFrame(targetRoot)
-	local pos = targetRoot.Position
-		+ Vector3.new(0, Config.Ragebot.AboveHeight, 0)
-		- RB_FlatLook(targetRoot) * Config.Ragebot.AboveBackOffset
-	return CFrame.lookAt(pos, Vector3.new(targetRoot.Position.X, pos.Y, targetRoot.Position.Z))
-end
-
-local function RB_Click()
-	if mouse1click then
-		mouse1click()
-		return
+local function _rbPickClosestToMouse()
+	Camera = Workspace.CurrentCamera
+	if not Camera then return nil end
+	local mpos = UserInputService:GetMouseLocation()
+	local best, bestD = nil, math.huge
+	for _, p in ipairs(Players:GetPlayers()) do
+		if not _rbIsValidEnemy(p) then continue end
+		local char = p.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp then continue end
+		local sp, vis = Camera:WorldToViewportPoint(hrp.Position)
+		if not vis then continue end
+		local d = (mpos - Vector2.new(sp.X, sp.Y)).Magnitude
+		if d < bestD then
+			bestD = d
+			best = p
+		end
 	end
-	local tool = LocalPlayer.Character and LocalPlayer.Character:FindFirstChildOfClass("Tool")
-	if tool then
-		pcall(function() tool:Activate() end)
-		return
+	return best
+end
+
+-- Desync (_wbDsync)
+local _wbDsyncConn = nil
+local _wbDsyncTgt = nil
+
+local function _wbDsyncStop()
+	_wbDsyncTgt = nil
+	if _wbDsyncConn then
+		_wbDsyncConn:Disconnect()
+		_wbDsyncConn = nil
 	end
-	if not RB_ReportedNoFire then
-		RB_ReportedNoFire = true
-		warn("[CRUX Ragebot] No mouse1click and no equipped Tool found.")
+	pcall(function()
+		RunService:UnbindFromRenderStep("_wbDs")
+	end)
+end
+
+local function _wbDsyncStart(target)
+	if _wbDsyncConn then
+		_wbDsyncConn:Disconnect()
+		_wbDsyncConn = nil
+	end
+	_wbDsyncTgt = target
+	_wbDsyncConn = RunService.Heartbeat:Connect(function()
+		if not Config.Ragebot.Desync then
+			_wbDsyncStop()
+			return
+		end
+		local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if not hrp then return end
+		local tgt = target
+		if not (tgt and tgt.Parent and _rbIsValidEnemy(tgt)) then
+			tgt = _rbPickClosestToMouse()
+			_wbDsyncTgt = tgt
+		end
+		local tRoot = tgt and tgt.Character and tgt.Character:FindFirstChild("HumanoidRootPart")
+		if not tRoot then return end
+		local desyncCF = tRoot.CFrame * CFrame.new(0, -5, 0)
+		local backupCF = hrp.CFrame
+		local backupVel = hrp.AssemblyLinearVelocity
+		local backupRot = hrp.AssemblyAngularVelocity
+		hrp.CFrame = desyncCF
+		RunService:BindToRenderStep("_wbDs", 101, function()
+			if hrp and hrp.Parent then
+				hrp.CFrame = backupCF
+				hrp.AssemblyLinearVelocity = backupVel
+				hrp.AssemblyAngularVelocity = backupRot
+			end
+			pcall(function()
+				RunService:UnbindFromRenderStep("_wbDs")
+			end)
+		end)
+	end)
+end
+
+local function setDesync(enabled)
+	Config.Ragebot.Desync = enabled
+	if enabled then
+		_wbDsyncStart(_rbPickClosestToMouse())
+	else
+		_wbDsyncStop()
 	end
 end
 
-local function RB_TargetValid(plr, myRoot)
-	if not (plr and plr.Parent == Players and RB_ValidEnemy(plr)) then
-		return false
-	end
-	local r = RB_RootOf(plr.Character)
-	return r ~= nil and (r.Position - myRoot.Position).Magnitude <= Config.Ragebot.MaxDistance
-end
+-- Projectile TP (_startPTP)
+local _ptpActive = false
+local _ptpHooks = {}
+local _ptpAttached = setmetatable({}, { __mode = "k" })
+local _PTP_FOLDERS = { Daggers = true, Bow = true, Slingshot = true }
 
-local function RB_PickTarget(myRoot)
-	if RB_TargetValid(RB_Target, myRoot) then
-		return RB_Target
-	end
-	RB_Target = nil
-	local cam = Workspace.CurrentCamera
-	local look = cam and cam.CFrame.LookVector
-	local list = {}
-
-	for _, plr in ipairs(Players:GetPlayers()) do
-		if RB_TargetValid(plr, myRoot) then
-			local r = RB_RootOf(plr.Character)
-			local d = r.Position - myRoot.Position
-			local ang = look and RB_AngleBetween(look, d) or 0
-			if ang <= Config.Ragebot.Fov then
-				local hum = plr.Character:FindFirstChildOfClass("Humanoid")
-				list[#list + 1] = {
-					plr = plr,
-					ang = ang,
-					dist = d.Magnitude,
-					hp = hum and hum.Health or math.huge,
-				}
+local function _ptpGetTarget()
+	local myHRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if not myHRP then return nil end
+	local best, bestD = nil, math.huge
+	for _, p in ipairs(Players:GetPlayers()) do
+		if not _rbIsValidEnemy(p) then continue end
+		local head = p.Character and p.Character:FindFirstChild("Head")
+		if head then
+			local d = (myHRP.Position - head.Position).Magnitude
+			if d < bestD then
+				bestD = d
+				best = head
 			end
 		end
 	end
+	return best
+end
 
-	if #list == 0 then
-		return nil
-	end
+local function _ptpAttach(part)
+	if not (part and part:IsA("BasePart")) then return end
+	if _ptpAttached[part] then return end
+	_ptpAttached[part] = true
+	part.CanCollide = false
+	part.Massless = true
+	pcall(function() part:SetNetworkOwner(LocalPlayer) end)
+	task.spawn(function()
+		while _ptpActive and part and part.Parent do
+			local head = _ptpGetTarget()
+			if head and head.Parent then
+				part.AssemblyLinearVelocity = Vector3.zero
+				part.AssemblyAngularVelocity = Vector3.zero
+				part.CFrame = head.CFrame
+			end
+			RunService.Heartbeat:Wait()
+		end
+	end)
+end
 
-	local key = RB_PriorityKey()
-	local best = list[1]
-	for i = 2, #list do
-		if list[i][key] < best[key] then
-			best = list[i]
+local function _ptpHandleInst(inst)
+	if not (inst and inst.Parent) then return end
+	if inst:IsA("BasePart") then
+		_ptpAttach(inst)
+	elseif inst:IsA("Model") or inst:IsA("Folder") then
+		for _, d in ipairs(inst:GetDescendants()) do
+			if d:IsA("BasePart") then _ptpAttach(d) end
 		end
 	end
-	RB_Target = best.plr
-	return RB_Target
 end
 
-local function RB_TriggerStep(cam)
-	local rp = RaycastParams.new()
-	rp.FilterType = Enum.RaycastFilterType.Exclude
-	rp.FilterDescendantsInstances = { LocalPlayer.Character }
-	rp.IgnoreWater = true
+local function _ptpHookFolder(folder)
+	for _, d in ipairs(folder:GetDescendants()) do _ptpHandleInst(d) end
+	local c = folder.DescendantAdded:Connect(function(desc) _ptpHandleInst(desc) end)
+	_ptpHooks[#_ptpHooks + 1] = c
+end
 
-	local res = Workspace:Raycast(cam.CFrame.Position, cam.CFrame.LookVector * Config.Ragebot.MaxDistance, rp)
-	local onEnemy = false
-	if res then
-		local model = res.Instance:FindFirstAncestorOfClass("Model")
-		local plr = model and Players:GetPlayerFromCharacter(model)
-		onEnemy = plr ~= nil and RB_ValidEnemy(plr)
+local function _startPTP(on)
+	_ptpActive = false
+	for _, c in ipairs(_ptpHooks) do pcall(function() c:Disconnect() end) end
+	_ptpHooks = {}
+	_ptpAttached = setmetatable({}, { __mode = "k" })
+	if not on then return end
+	_ptpActive = true
+	for _, child in ipairs(Workspace:GetChildren()) do
+		if _PTP_FOLDERS[child.Name] then _ptpHookFolder(child) end
+	end
+	local wc = Workspace.ChildAdded:Connect(function(child)
+		if _ptpActive and _PTP_FOLDERS[child.Name] then _ptpHookFolder(child) end
+	end)
+	_ptpHooks[#_ptpHooks + 1] = wc
+end
+
+-- Void Spam + 화면 고정 (_riv_vs_cam)
+local _voidConn = nil
+local _voidCamBound = false
+
+local function _unbindVoidCam()
+	_voidCamBound = false
+	pcall(function()
+		RunService:UnbindFromRenderStep("_riv_vs_cam")
+	end)
+end
+
+local function _applyVoidSpamAndCamLock()
+	if _voidConn then
+		_voidConn:Disconnect()
+		_voidConn = nil
+	end
+	_unbindVoidCam()
+
+	local needVoid = Config.Ragebot.VoidSpam == true
+	local needCamLock = needVoid and (Config.Ragebot.CamLock ~= false)
+	if not needVoid then
+		return
 	end
 
-	if onEnemy then
-		RB_TriggerSince = RB_TriggerSince or os.clock()
-		if os.clock() - RB_TriggerSince >= Config.Ragebot.TriggerDelay then
-			RB_TriggerSince = os.clock()
-			RB_Click()
+	local savedCam = nil
+	if needCamLock then
+		_voidCamBound = true
+		RunService:BindToRenderStep("_riv_vs_cam", Enum.RenderPriority.Camera.Value + 1, function()
+			Camera = Workspace.CurrentCamera
+			if savedCam and Camera and Config.Ragebot.VoidSpam and Config.Ragebot.CamLock then
+				Camera.CFrame = savedCam
+			end
+		end)
+	end
+
+	local baseX, baseZ = nil, nil
+	_voidConn = RunService.Heartbeat:Connect(function()
+		if not Config.Ragebot.VoidSpam then
+			return
 		end
-	else
-		RB_TriggerSince = nil
-	end
-end
+		Camera = Workspace.CurrentCamera
+		local char = LocalPlayer.Character
+		local hrp = char and char:FindFirstChild("HumanoidRootPart")
+		if not hrp then return end
 
-local function resetRagebotState()
-	RB_Target = nil
-	RB_TriggerSince = nil
-	RB_LastTpPos = nil
-	RB_StuckCount = 0
-	RB_NotifiedStuck = false
-end
-
-local function setRagebot(enabled)
-	Config.Ragebot.Enabled = enabled
-	if not enabled then
-		resetRagebotState()
-	end
-end
-
-trackConn(RunService.Heartbeat:Connect(function()
-	if not Config.Ragebot.Enabled then
-		if RB_Target or RB_LastTpPos then
-			resetRagebotState()
+		if not baseX then
+			baseX = hrp.Position.X
+			baseZ = hrp.Position.Z
 		end
-		return
-	end
 
-	local myRoot = RB_RootOf(LocalPlayer.Character)
-	if not myRoot then
-		return
-	end
+		if Config.Ragebot.CamLock and Camera then
+			savedCam = Camera.CFrame
+		end
+		local xz = Config.Ragebot.VoidXZ or 30
+		local y = Config.Ragebot.VoidY or -100
+		local randX = baseX + math.random(-xz, xz)
+		local randZ = baseZ + math.random(-xz, xz)
+		hrp.CFrame = CFrame.new(randX, y, randZ)
+	end)
+end
 
-	local target = RB_PickTarget(myRoot)
-	if not target then
-		return
-	end
+local function setVoidSpam(enabled)
+	Config.Ragebot.VoidSpam = enabled == true
+	_applyVoidSpamAndCamLock()
+end
 
-	if RB_LastTpPos and (myRoot.Position - RB_LastTpPos).Magnitude > 8 then
-		RB_StuckCount += 1
-	else
-		RB_StuckCount = 0
-	end
-	if RB_StuckCount >= 15 and not RB_NotifiedStuck then
-		RB_NotifiedStuck = true
-		warn("[CRUX Ragebot] Position correction detected after teleport.")
-	end
+local function setVoidCamLock(enabled)
+	Config.Ragebot.CamLock = enabled == true
+	_applyVoidSpamAndCamLock()
+end
 
-	local targetRoot = RB_RootOf(target.Character)
-	if not targetRoot then
-		return
-	end
-
-	local newCF = RB_AboveCFrame(targetRoot)
-	myRoot.CFrame = myRoot.CFrame:Lerp(newCF, math.clamp(Config.Ragebot.Smooth, 0.05, 1))
-	myRoot.AssemblyLinearVelocity = Vector3.zero
-	RB_LastTpPos = newCF.Position
-end))
-
-RunService:BindToRenderStep("crux_ragebot_aim", Enum.RenderPriority.Last.Value, function()
-	if not Config.Ragebot.Enabled then
-		return
-	end
-	local cam = Workspace.CurrentCamera
-	local myRoot = RB_RootOf(LocalPlayer.Character)
-	local target = RB_Target
-	if not (cam and myRoot and target and RB_TargetValid(target, myRoot)) then
-		return
-	end
-
-	local head = target.Character:FindFirstChild("Head") or RB_RootOf(target.Character)
-	if head then
-		cam.CFrame = CFrame.lookAt(cam.CFrame.Position, head.Position)
-		RB_TriggerStep(cam)
+-- Ragebot Loop
+local _rageConn = nil
+local _rageFovCircle = nil
+pcall(function()
+	if Drawing and Drawing.new then
+		_rageFovCircle = Drawing.new("Circle")
+		_rageFovCircle.Visible = false
+		_rageFovCircle.Color = Color3.new(1, 1, 1)
+		_rageFovCircle.Thickness = 1.5
+		_rageFovCircle.Transparency = 0.5
+		_rageFovCircle.Filled = false
 	end
 end)
+
+local function setRagebot(enabled)
+	Config.Ragebot.Enabled = enabled == true
+	if _rageConn then
+		_rageConn:Disconnect()
+		_rageConn = nil
+	end
+	if _rageFovCircle then
+		_rageFovCircle.Visible = false
+	end
+	_startPTP(enabled and Config.Ragebot.ProjTP)
+
+	if not enabled then
+		return
+	end
+
+	Camera = Workspace.CurrentCamera
+	local vp = Camera and Camera.ViewportSize or Vector2.new(1280, 720)
+	if _rageFovCircle then
+		_rageFovCircle.Position = Vector2.new(vp.X / 2, vp.Y / 2)
+		_rageFovCircle.Radius = Config.Ragebot.Fov or 250
+		_rageFovCircle.Visible = true
+	end
+
+	local _cachedObjId = nil
+	_rageConn = RunService.Heartbeat:Connect(function()
+		if not Config.Ragebot.Enabled then
+			return
+		end
+		local myHRP = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+		if not myHRP then return end
+
+		local objId = _rbGetEquippedObjId()
+		if objId then
+			_cachedObjId = objId
+		else
+			objId = _cachedObjId
+		end
+		if not objId or not _rbUseItemRemote or not _rbSsEnum then return end
+
+		for _, p in ipairs(Players:GetPlayers()) do
+			if not _rbIsValidEnemy(p) then continue end
+			local char = p.Character
+			local targetHead = char and char:FindFirstChild("Head")
+			if not targetHead then continue end
+			if (targetHead.Position - myHRP.Position).Magnitude > (Config.Ragebot.MaxDistance or 1000) then
+				continue
+			end
+
+			local wbOrigin = targetHead.Position - Vector3.new(0, 5, 0)
+			local shotData = _rbBuildShotData(wbOrigin, targetHead)
+			pcall(function()
+				_rbUseItemRemote:FireServer(objId, _rbSsEnum, shotData, nil)
+			end)
+		end
+	end)
+end
 
 -- ============================================================================
 -- 5. COSMETICS UNLOCKER MODULE (Toggleable ON/OFF)
@@ -1678,6 +1825,8 @@ local function loadConfigByName(rawName)
 
 	setFastshot(Config.Fastshot.Enabled == true)
 	setRagebot(Config.Ragebot.Enabled == true)
+	setVoidSpam(Config.Ragebot.VoidSpam == true)
+	setDesync(Config.Ragebot.Desync == true)
 	setCosmeticsUnlock(Config.Cosmetics.UnlockAll == true)
 
 	if type(applyMobileTogglePosition) == "function" then
@@ -2281,35 +2430,44 @@ local function buildCombat()
 			label(b, "Modifies ItemLibrary spread, recoil, and cooldown values (GameId 6035872082) and restores backups when toggled off.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 56)
 
 		elseif name == "Ragebot" then
-			cards.Size = UDim2.new(1, -6, 0, 500)
-			local a, b = section(left, "Ragebot")
-			a.Size = UDim2.new(1, 0, 0, 430)
+			cards.Size = UDim2.new(1, -6, 0, 520)
+			local a, b = section(left, "Ragebot & Void Spam")
+			a.Size = UDim2.new(1, 0, 0, 465)
 			toggle(b, "Enable Ragebot", Config.Ragebot.Enabled, function(v)
 				setRagebot(v)
 			end)
-			dropdown(b, "Target Priority", { "Closest to crosshair", "Closest distance", "Lowest health" }, Config.Ragebot.TargetPriority, function(v)
-				Config.Ragebot.TargetPriority = v
+			toggle(b, "Void Spam", Config.Ragebot.VoidSpam, function(v)
+				setVoidSpam(v)
+			end)
+			toggle(b, "Cam Lock (Void)", Config.Ragebot.CamLock, function(v)
+				setVoidCamLock(v)
+			end)
+			toggle(b, "Desync", Config.Ragebot.Desync, function(v)
+				setDesync(v)
+			end)
+			toggle(b, "Projectile TP", Config.Ragebot.ProjTP, function(v)
+				Config.Ragebot.ProjTP = v
+				if Config.Ragebot.Enabled then
+					_startPTP(v)
+				end
 			end)
 			toggle(b, "Team Check", Config.Ragebot.TeamCheck, function(v)
 				Config.Ragebot.TeamCheck = v
 			end)
-			slider(b, "Ragebot FOV", 5, 180, Config.Ragebot.Fov, "°", function(v)
+			slider(b, "Ragebot FOV", 5, 500, Config.Ragebot.Fov, " px", function(v)
 				Config.Ragebot.Fov = v
+				if _rageFovCircle then
+					_rageFovCircle.Radius = v
+				end
 			end)
-			slider(b, "Height Above Target", 2, 15, Config.Ragebot.AboveHeight, " studs", function(v)
-				Config.Ragebot.AboveHeight = v
-			end)
-			slider(b, "Trigger Delay (ms)", 20, 1000, math.floor(Config.Ragebot.TriggerDelay * 1000), " ms", function(v)
-				Config.Ragebot.TriggerDelay = v / 1000
+			slider(b, "Void Y", -250, -10, math.abs(Config.Ragebot.VoidY), " studs", function(v)
+				Config.Ragebot.VoidY = -math.abs(v)
 			end)
 
-			local rCard, rb = section(right, "Ragebot Motion & Range")
-			rCard.Size = UDim2.new(1, 0, 0, 235)
-			slider(rb, "Smoothness (%)", 5, 100, math.floor(Config.Ragebot.Smooth * 100), "%", function(v)
-				Config.Ragebot.Smooth = v / 100
-			end)
-			slider(rb, "Back Offset", 0, 10, math.floor(Config.Ragebot.AboveBackOffset), " studs", function(v)
-				Config.Ragebot.AboveBackOffset = v
+			local rCard, rb = section(right, "Ragebot Range & Void XZ")
+			rCard.Size = UDim2.new(1, 0, 0, 195)
+			slider(rb, "Void XZ Spread", 0, 120, Config.Ragebot.VoidXZ, " studs", function(v)
+				Config.Ragebot.VoidXZ = v
 			end)
 			slider(rb, "Max Distance", 50, 2000, Config.Ragebot.MaxDistance, " studs", function(v)
 				Config.Ragebot.MaxDistance = v
@@ -2676,6 +2834,13 @@ trackConn(RunService.RenderStepped:Connect(function(dt)
 		end
 	end
 
+	if _rageFovCircle then
+		local vp = Camera.ViewportSize
+		_rageFovCircle.Position = Vector2.new(vp.X / 2, vp.Y / 2)
+		_rageFovCircle.Radius = Config.Ragebot.Fov or 250
+		_rageFovCircle.Visible = Config.Ragebot.Enabled and main.Visible
+	end
+
 	if SA_FOVCircle then
 		local vp = Camera.ViewportSize
 		SA_FOVCircle.Position = Vector2.new(vp.X * 0.5, vp.Y * 0.5)
@@ -2717,9 +2882,13 @@ env.CRUX_Cleanup = function()
 	Config.SilentAim.Enabled = false
 	setFastshot(false)
 	setRagebot(false)
+	setVoidSpam(false)
+	setDesync(false)
 	setCosmeticsUnlock(false)
 
 	pcall(function() RunService:UnbindFromRenderStep("crux_ragebot_aim") end)
+	pcall(function() RunService:UnbindFromRenderStep("_riv_vs_cam") end)
+	pcall(function() RunService:UnbindFromRenderStep("_wbDs") end)
 
 	if GunModule and OriginalGunStartShooting and GunModule.StartShooting ~= OriginalGunStartShooting then
 		GunModule.StartShooting = OriginalGunStartShooting
@@ -2730,6 +2899,9 @@ env.CRUX_Cleanup = function()
 	end
 	table.clear(Connections)
 
+	if _rageFovCircle then
+		pcall(function() _rageFovCircle:Remove() end)
+	end
 	if SA_FOVCircle then
 		pcall(function() SA_FOVCircle:Remove() end)
 	end
