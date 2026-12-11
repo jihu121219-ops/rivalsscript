@@ -1,4 +1,4 @@
--- CRUX Integrated Script (Resizable UI + Mobile Toggle Position + Toggleable Aimbot/SilentAim/Fastshot/Ragebot/Cosmetics)
+-- CRUX Integrated Script (Resizable UI + Mobile Toggle + Aimbot/SilentAim/Fastshot/Ragebot/Cosmetics + Unload + Config Manager)
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -109,6 +109,30 @@ local function safeRequire(instance)
 		return result
 	end
 	return nil
+end
+
+local function deepCopy(val)
+	if type(val) ~= "table" then
+		return val
+	end
+	local out = {}
+	for k, v in pairs(val) do
+		out[deepCopy(k)] = deepCopy(v)
+	end
+	return out
+end
+
+local function mergeTable(target, source)
+	if type(target) ~= "table" or type(source) ~= "table" then
+		return
+	end
+	for k, v in pairs(source) do
+		if type(v) == "table" and type(target[k]) == "table" then
+			mergeTable(target[k], v)
+		else
+			target[k] = deepCopy(v)
+		end
+	end
 end
 
 -- ============================================================================
@@ -790,7 +814,7 @@ local function setFastshot(enabled)
 end
 
 -- ============================================================================
--- 4. RAGEBOT MODULE (From 레이지.txt, Toggleable ON/OFF)
+-- 4. RAGEBOT MODULE (Toggleable ON/OFF)
 -- ============================================================================
 local RB_Target = nil
 local RB_TriggerSince = nil
@@ -1505,7 +1529,163 @@ end
 trackConn(Players.PlayerRemoving:Connect(removeESP))
 
 -- ============================================================================
--- 7. CRUX UI (Resizable Bottom-Right + Customizable Mobile Toggle + Scroll)
+-- 7. CONFIG MANAGER (Create / Save / Load / Delete + Disk & Memory Store)
+-- ============================================================================
+local CONFIG_DIR = "CRUX_Configs"
+local MemoryConfigs = {}
+local SelectedConfigName = "Default"
+
+local function sanitizeConfigName(raw)
+	local cleaned = tostring(raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	cleaned = cleaned:gsub('[<>:"/\\|%?%*]', "_")
+	if cleaned == "" then
+		return nil
+	end
+	return cleaned
+end
+
+local function configFilePath(name)
+	return CONFIG_DIR .. "/" .. name .. ".json"
+end
+
+local function listSavedConfigs()
+	local names = {}
+	local seen = {}
+
+	if isfolder and listfiles then
+		pcall(function()
+			if isfolder(CONFIG_DIR) then
+				for _, path in ipairs(listfiles(CONFIG_DIR)) do
+					local fname = tostring(path):match("([^/\\]+)$") or tostring(path)
+					if fname:sub(-5):lower() == ".json" then
+						local cname = fname:sub(1, -6)
+						if cname ~= "" and not seen[cname] then
+							seen[cname] = true
+							table.insert(names, cname)
+						end
+					end
+				end
+			end
+		end)
+	end
+
+	for cname in pairs(MemoryConfigs) do
+		if not seen[cname] then
+			seen[cname] = true
+			table.insert(names, cname)
+		end
+	end
+
+	table.sort(names)
+	return names
+end
+
+local function saveConfigByName(rawName)
+	local name = sanitizeConfigName(rawName)
+	if not name then
+		return false, "Enter a valid config name."
+	end
+
+	local snapshot = deepCopy(Config)
+	MemoryConfigs[name] = snapshot
+
+	if writefile then
+		local ok, err = pcall(function()
+			if isfolder and makefolder and not isfolder(CONFIG_DIR) then
+				makefolder(CONFIG_DIR)
+			end
+			writefile(configFilePath(name), HttpService:JSONEncode(snapshot))
+		end)
+		if not ok then
+			return true, "Saved in memory ('" .. name .. "'); file write failed: " .. tostring(err)
+		end
+	end
+
+	SelectedConfigName = name
+	return true, "Saved config '" .. name .. "'."
+end
+
+local function createConfigByName(rawName)
+	local name = sanitizeConfigName(rawName)
+	if not name then
+		return false, "Type a config name first."
+	end
+	return saveConfigByName(name)
+end
+
+local function deleteConfigByName(rawName)
+	local name = sanitizeConfigName(rawName)
+	if not name then
+		return false, "Select or enter a config name to delete."
+	end
+
+	MemoryConfigs[name] = nil
+	if delfile and isfile then
+		pcall(function()
+			local fp = configFilePath(name)
+			if isfile(fp) then
+				delfile(fp)
+			end
+		end)
+	end
+
+	if SelectedConfigName == name then
+		local remaining = listSavedConfigs()
+		SelectedConfigName = remaining[1] or ""
+	end
+	return true, "Deleted config '" .. name .. "'."
+end
+
+local applyMobileTogglePosition -- forward declaration
+local rebuildCurrentPage -- forward declaration
+
+local function loadConfigByName(rawName)
+	local name = sanitizeConfigName(rawName)
+	if not name then
+		return false, "Select or enter a config name to load."
+	end
+
+	local loadedData = nil
+	if isfile and readfile then
+		pcall(function()
+			local fp = configFilePath(name)
+			if isfile(fp) then
+				local decoded = HttpService:JSONDecode(readfile(fp))
+				if type(decoded) == "table" then
+					loadedData = decoded
+				end
+			end
+		end)
+	end
+
+	if not loadedData and MemoryConfigs[name] then
+		loadedData = deepCopy(MemoryConfigs[name])
+	end
+
+	if not loadedData then
+		return false, "Config '" .. name .. "' not found."
+	end
+
+	mergeTable(Config, loadedData)
+	SelectedConfigName = name
+
+	-- Apply runtime side-effects for loaded state
+	setFastshot(Config.Fastshot.Enabled == true)
+	setRagebot(Config.Ragebot.Enabled == true)
+	setCosmeticsUnlock(Config.Cosmetics.UnlockAll == true)
+
+	if type(applyMobileTogglePosition) == "function" then
+		applyMobileTogglePosition(Config.UI.MobileButtonPos)
+	end
+	if type(rebuildCurrentPage) == "function" then
+		rebuildCurrentPage()
+	end
+
+	return true, "Loaded & applied config '" .. name .. "'."
+end
+
+-- ============================================================================
+-- 8. CRUX UI (Resizable Bottom-Right + Customizable Mobile Toggle + Scroll + Unload + Config)
 -- ============================================================================
 local theme = {
 	bg = Color3.fromRGB(0, 0, 0),
@@ -1617,7 +1797,7 @@ local mobileToggle = make("TextButton", {
 make("UICorner", { CornerRadius = UDim.new(0, 10) }, mobileToggle)
 make("UIStroke", { Color = Color3.fromRGB(75, 75, 75), Thickness = 1 }, mobileToggle)
 
-local function applyMobileTogglePosition(posMode)
+applyMobileTogglePosition = function(posMode)
 	Config.UI.MobileButtonPos = posMode or "BottomRight"
 	if not UserInputService.TouchEnabled or Config.UI.MobileButtonPos == "Hidden" then
 		mobileToggle.Visible = false
@@ -1793,7 +1973,7 @@ local function dropdown(parent, text, options, initial, callback)
 		Position = UDim2.fromOffset(0, 20),
 		Size = UDim2.new(1, 0, 0, 30),
 		BackgroundColor3 = theme.field,
-		Text = options[idx] .. "     ﹀",
+		Text = (options[idx] or "") .. "     ﹀",
 		TextColor3 = theme.text,
 		Font = Enum.Font.Gotham,
 		TextSize = 12,
@@ -1802,12 +1982,29 @@ local function dropdown(parent, text, options, initial, callback)
 	}, wrap)
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, b)
 	b.Activated:Connect(function()
+		if #options == 0 then return end
 		idx = idx % #options + 1
 		b.Text = options[idx] .. "     ﹀"
 		if callback then
 			callback(options[idx])
 		end
 	end)
+	return {
+		Button = b,
+		SetOptions = function(newOpts, newSelected)
+			options = newOpts or {}
+			if #options == 0 then
+				idx = 1
+				b.Text = "None     ﹀"
+				return
+			end
+			idx = (newSelected and table.find(options, newSelected)) or 1
+			b.Text = options[idx] .. "     ﹀"
+		end,
+		GetSelected = function()
+			return options[idx]
+		end,
+	}
 end
 
 local function slider(parent, text, min, max, initial, suffix, callback)
@@ -2113,6 +2310,153 @@ local function buildCombat()
 	renderTab(activeTab)
 end
 
+local function buildConfigPage()
+	clearContent()
+
+	local scroll = make("ScrollingFrame", {
+		Size = UDim2.new(1, 0, 1, 0),
+		BackgroundTransparency = 1,
+		ScrollBarThickness = 5,
+		ScrollBarImageColor3 = theme.line,
+		CanvasSize = UDim2.new(0, 0, 0, 0),
+		AutomaticCanvasSize = Enum.AutomaticSize.Y,
+	}, content)
+
+	local left = make("Frame", {
+		Size = UDim2.new(0.49, 0, 0, 420),
+		BackgroundTransparency = 1,
+	}, scroll)
+	local right = make("Frame", {
+		Position = UDim2.new(0.51, 0, 0, 0),
+		Size = UDim2.new(0.49, 0, 0, 420),
+		BackgroundTransparency = 1,
+	}, scroll)
+
+	local cCard, cb = section(left, "Config Create & Save")
+	cCard.Size = UDim2.new(1, 0, 0, 330)
+
+	local statusLbl = label(cb, "Status: Ready", 11, theme.muted)
+	statusLbl.Size = UDim2.new(1, 0, 0, 28)
+
+	-- Input box + Create button side by side
+	local createRow = row(cb, 34)
+	local nameBox = make("TextBox", {
+		Position = UDim2.fromOffset(0, 0),
+		Size = UDim2.new(0.66, -4, 1, 0),
+		BackgroundColor3 = theme.field,
+		Text = SelectedConfigName ~= "" and SelectedConfigName or "",
+		PlaceholderText = "Config name...",
+		PlaceholderColor3 = theme.muted,
+		TextColor3 = theme.text,
+		Font = Enum.Font.Gotham,
+		TextSize = 12,
+		ClearTextOnFocus = false,
+		TextXAlignment = Enum.TextXAlignment.Left,
+	}, createRow)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, nameBox)
+	make("UIPadding", { PaddingLeft = UDim.new(0, 10), PaddingRight = UDim.new(0, 8) }, nameBox)
+
+	local createBtn = make("TextButton", {
+		Position = UDim2.new(0.66, 4, 0, 0),
+		Size = UDim2.new(0.34, -4, 1, 0),
+		BackgroundColor3 = theme.accent,
+		Text = "Create",
+		TextColor3 = Color3.new(0, 0, 0),
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		AutoButtonColor = false,
+	}, createRow)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, createBtn)
+
+	-- Save current settings button
+	local saveBtn = make("TextButton", {
+		Size = UDim2.new(1, 0, 0, 32),
+		BackgroundColor3 = theme.field,
+		Text = "Save Current Settings",
+		TextColor3 = theme.text,
+		Font = Enum.Font.GothamSemibold,
+		TextSize = 12,
+		AutoButtonColor = false,
+	}, cb)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, saveBtn)
+
+	local mCard, mb = section(right, "Saved Configs (Load / Delete)")
+	mCard.Size = UDim2.new(1, 0, 0, 330)
+
+	local savedList = listSavedConfigs()
+	local cfgDropdown = dropdown(mb, "Select Config", savedList, SelectedConfigName, function(chosen)
+		SelectedConfigName = chosen
+		nameBox.Text = chosen
+	end)
+
+	local loadBtn = make("TextButton", {
+		Size = UDim2.new(1, 0, 0, 32),
+		BackgroundColor3 = theme.accent,
+		Text = "Load & Enable Config",
+		TextColor3 = Color3.new(0, 0, 0),
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		AutoButtonColor = false,
+	}, mb)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, loadBtn)
+
+	local delBtn = make("TextButton", {
+		Size = UDim2.new(1, 0, 0, 32),
+		BackgroundColor3 = Color3.fromRGB(55, 20, 20),
+		Text = "Delete Config",
+		TextColor3 = theme.text,
+		Font = Enum.Font.GothamBold,
+		TextSize = 12,
+		AutoButtonColor = false,
+	}, mb)
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, delBtn)
+
+	local function refreshDropdown(preferred)
+		local list = listSavedConfigs()
+		local target = preferred or cfgDropdown.GetSelected() or SelectedConfigName
+		cfgDropdown.SetOptions(list, target)
+		SelectedConfigName = cfgDropdown.GetSelected() or ""
+	end
+
+	createBtn.Activated:Connect(function()
+		local ok, msg = createConfigByName(nameBox.Text)
+		statusLbl.Text = "Status: " .. msg
+		if ok then
+			refreshDropdown(sanitizeConfigName(nameBox.Text))
+		end
+	end)
+
+	saveBtn.Activated:Connect(function()
+		local targetName = nameBox.Text ~= "" and nameBox.Text or cfgDropdown.GetSelected() or "Default"
+		local ok, msg = saveConfigByName(targetName)
+		statusLbl.Text = "Status: " .. msg
+		if ok then
+			nameBox.Text = SelectedConfigName
+			refreshDropdown(SelectedConfigName)
+		end
+	end)
+
+	loadBtn.Activated:Connect(function()
+		local targetName = cfgDropdown.GetSelected() or nameBox.Text
+		local ok, msg = loadConfigByName(targetName)
+		statusLbl.Text = "Status: " .. msg
+		if ok then
+			nameBox.Text = SelectedConfigName
+			refreshDropdown(SelectedConfigName)
+		end
+	end)
+
+	delBtn.Activated:Connect(function()
+		local targetName = cfgDropdown.GetSelected() or nameBox.Text
+		local ok, msg = deleteConfigByName(targetName)
+		statusLbl.Text = "Status: " .. msg
+		if ok then
+			refreshDropdown(SelectedConfigName)
+			nameBox.Text = SelectedConfigName
+		end
+	end)
+end
+
 local function buildSimplePage(name)
 	clearContent()
 	local scroll = make("ScrollingFrame", {
@@ -2124,11 +2468,11 @@ local function buildSimplePage(name)
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	}, content)
 	local l = make("Frame", {
-		Size = UDim2.new(0.49, 0, 0, 360),
+		Size = UDim2.new(0.49, 0, 0, 420),
 		BackgroundTransparency = 1,
 	}, scroll)
 	local a, b = section(l, name)
-	a.Size = UDim2.new(1, 0, 0, 280)
+	a.Size = UDim2.new(1, 0, 0, 320)
 
 	if name == "Cosmetics" then
 		toggle(b, "Unlock All Cosmetics", Config.Cosmetics.UnlockAll, function(v)
@@ -2139,13 +2483,41 @@ local function buildSimplePage(name)
 		dropdown(b, "Mobile Toggle Position", { "BottomRight", "BottomLeft", "TopRight", "TopLeft", "Hidden" }, Config.UI.MobileButtonPos, function(v)
 			applyMobileTogglePosition(v)
 		end)
-		label(b, "Drag bottom-right corner to resize UI. RightShift toggles visibility on desktop.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 54)
+		label(b, "Drag bottom-right corner to resize UI. RightShift toggles visibility on desktop.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 44)
+
+		local unloadBtn = make("TextButton", {
+			Size = UDim2.new(1, 0, 0, 36),
+			BackgroundColor3 = Color3.fromRGB(140, 28, 28),
+			Text = "Unload Script",
+			TextColor3 = Color3.new(1, 1, 1),
+			Font = Enum.Font.GothamBold,
+			TextSize = 12,
+			AutoButtonColor = false,
+		}, b)
+		make("UICorner", { CornerRadius = UDim.new(0, 8) }, unloadBtn)
+		label(b, "Stops all features, restores hooks/values, and removes UI until re-executed.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 42)
+
+		unloadBtn.Activated:Connect(function()
+			if type(env.CRUX_Cleanup) == "function" then
+				env.CRUX_Cleanup()
+			end
+		end)
 	else
 		label(b, name .. " settings", 12, theme.muted).Size = UDim2.new(1, 0, 0, 30)
 	end
 end
 
-local pagesNames = { "Combat", "Visuals", "Players", "World", "Misc", "Cosmetics", "Settings" }
+rebuildCurrentPage = function()
+	if activePage == "Combat" then
+		buildCombat()
+	elseif activePage == "Config" then
+		buildConfigPage()
+	else
+		buildSimplePage(activePage)
+	end
+end
+
+local pagesNames = { "Combat", "Visuals", "Players", "World", "Misc", "Cosmetics", "Config", "Settings" }
 for i, n in ipairs(pagesNames) do
 	local b = make("TextButton", {
 		Size = UDim2.new(1, -8, 0, 54),
@@ -2166,11 +2538,7 @@ for i, n in ipairs(pagesNames) do
 				x.BackgroundColor3 = (x == b) and Color3.fromRGB(25, 25, 25) or Color3.fromRGB(0, 0, 0)
 			end
 		end
-		if n == "Combat" then
-			buildCombat()
-		else
-			buildSimplePage(n)
-		end
+		rebuildCurrentPage()
 	end)
 	if i == 1 then
 		b.TextColor3 = theme.text
@@ -2209,7 +2577,7 @@ trackConn(UserInputService.InputBegan:Connect(function(i, gp)
 end))
 
 -- ============================================================================
--- 8. FOV RING & RENDER LOOP
+-- 9. FOV RING & RENDER LOOP
 -- ============================================================================
 local fovRing = make("Frame", {
 	Name = "CRUX_FOV",
