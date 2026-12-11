@@ -177,3 +177,64 @@ UIS.InputBegan:Connect(function(i,gp)
   main.Visible = not main.Visible
  end
 end)
+
+-- CRUX practice-only target assist: works on unowned training NPCs in your own place.
+-- It deliberately excludes every Player character and does not intercept remotes or alter shots.
+local RunService = game:GetService("RunService")
+local camera = workspace.CurrentCamera
+local practiceRing = make("Frame", {
+ Name="PracticeFOV", AnchorPoint=Vector2.new(.5,.5), Position=UDim2.fromScale(.5,.5),
+ Size=UDim2.fromOffset(Config.FOV.Radius*2,Config.FOV.Radius*2), BackgroundTransparency=1,
+ Visible=Config.FOV.Show, ZIndex=5
+}, gui)
+make("UICorner",{CornerRadius=UDim.new(1,0)},practiceRing)
+make("UIStroke",{Color=Color3.fromRGB(235,235,235),Thickness=Config.FOV.Thickness,Transparency=.15},practiceRing)
+local function isPlayerCharacter(model)
+ for _,plr in ipairs(Players:GetPlayers()) do
+  if plr.Character == model then return true end
+ end
+ return false
+end
+local function findPracticeTarget(maxPixels, maxStuds, partName, visibleOnly)
+ camera = workspace.CurrentCamera
+ if not camera then return nil end
+ local center = camera.ViewportSize/2
+ local best, bestPixels = nil, maxPixels
+ for _,obj in ipairs(workspace:GetDescendants()) do
+  if obj:IsA("Model") and not isPlayerCharacter(obj) then
+   local hum = obj:FindFirstChildOfClass("Humanoid")
+   local part = obj:FindFirstChild(partName) or obj:FindFirstChild("HumanoidRootPart")
+   if hum and hum.Health>0 and part and part:IsA("BasePart") then
+    local distance=(part.Position-camera.CFrame.Position).Magnitude
+    local point,onScreen=camera:WorldToViewportPoint(part.Position)
+    local pixelDistance=(Vector2.new(point.X,point.Y)-center).Magnitude
+    if onScreen and distance<=maxStuds and pixelDistance<=bestPixels then
+     local visible=true
+     if visibleOnly then
+      local params=RaycastParams.new(); params.FilterType=Enum.RaycastFilterType.Exclude
+      params.FilterDescendantsInstances={player.Character,obj}
+      local hit=workspace:Raycast(camera.CFrame.Position,part.Position-camera.CFrame.Position,params)
+      visible=(not hit) or hit.Instance:IsDescendantOf(obj)
+     end
+     if visible then best,bestPixels=part,pixelDistance end
+    end
+   end
+  end
+ end
+ return best
+end
+RunService.RenderStepped:Connect(function(dt)
+ if not practiceRing.Parent then return end
+ camera=workspace.CurrentCamera
+ practiceRing.Visible=Config.FOV.Show and main.Visible
+ practiceRing.Size=UDim2.fromOffset(Config.FOV.Radius*2,Config.FOV.Radius*2)
+ local stroke=practiceRing:FindFirstChildOfClass("UIStroke")
+ if stroke then stroke.Thickness=Config.FOV.Thickness end
+ if not Config.Aimbot.Enabled or not main.Parent or not camera then return end
+ local target=findPracticeTarget(Config.FOV.Radius,Config.Aimbot.Distance,Config.Aimbot.Part,Config.Aimbot.Checks.Visible)
+ if target then
+  local goal=CFrame.lookAt(camera.CFrame.Position,target.Position)
+  local alpha=math.clamp(dt*12,0,1)
+  camera.CFrame=camera.CFrame:Lerp(goal,alpha)
+ end
+end)
