@@ -101,6 +101,8 @@ local Config = {
 	Ragebot = {
 		Enabled = false,
 		ImmunityCheck = true,
+		AntiKatana = true,
+		ShieldCheck = true,
 		FovCheck = false,
 		Fov = 360,
 		FireInterval = 0.04,
@@ -153,6 +155,9 @@ local function isImmuneCharacter(char)
 	if char:FindFirstChildOfClass("ForceField") then
 		return true
 	end
+	if char:FindFirstChild("InvincibilityParticles", true) then
+		return true
+	end
 	local attrImm = char:GetAttribute("Immune") or char:GetAttribute("Invulnerable") or char:GetAttribute("SpawnProtection")
 	if attrImm == true then
 		return true
@@ -161,7 +166,85 @@ local function isImmuneCharacter(char)
 	if hum and hum:GetAttribute("Immune") == true then
 		return true
 	end
+	local root = char:FindFirstChild("HumanoidRootPart")
+	if root then
+		for _, obj in ipairs(root:GetChildren()) do
+			if obj:IsA("Attachment") and obj.Name == "Attachment" then
+				return true
+			end
+		end
+	end
 	return false
+end
+
+local function getTargetWeaponKind(plr, char)
+	if not char then
+		return ""
+	end
+	for _, object in ipairs(char:GetDescendants()) do
+		local lower = object.Name:lower()
+		if lower:find("riot", 1, true) or lower:find("shield", 1, true) then
+			return "riot shield"
+		elseif lower:find("katana", 1, true) then
+			return "katana"
+		end
+	end
+	local viewModels = Workspace:FindFirstChild("ViewModels")
+	if plr and viewModels then
+		local pLower = plr.Name:lower()
+		for _, model in ipairs(viewModels:GetDescendants()) do
+			if model:IsA("Model") then
+				local lower = model.Name:lower()
+				if lower:find(pLower, 1, true) then
+					if lower:find("riot", 1, true) or lower:find("shield", 1, true) then
+						return "riot shield"
+					elseif lower:find("katana", 1, true) then
+						return "katana"
+					end
+				end
+			end
+		end
+	end
+	return ""
+end
+
+local function isKatanaDeflecting(plr, char)
+	local blocker = rawget(_G, "ShouldBlockShotForKatana")
+	if type(blocker) == "function" then
+		local ok, blocked = pcall(blocker, char)
+		if ok and blocked == true then
+			return true
+		end
+	end
+	local deflectMap = rawget(_G, "LionSilentDeflecting")
+	if plr and type(deflectMap) == "table" then
+		local expires = deflectMap[plr.UserId]
+		if type(expires) == "number" then
+			if expires > tick() then
+				return true
+			end
+			deflectMap[plr.UserId] = nil
+		end
+	end
+	if getTargetWeaponKind(plr, char) == "katana" then
+		if char and (char:GetAttribute("Deflecting") == true or char:GetAttribute("Parrying") == true) then
+			return true
+		end
+	end
+	return false
+end
+
+local function isBlockedByRiotShield(plr, char)
+	if getTargetWeaponKind(plr, char) ~= "riot shield" then
+		return false
+	end
+	local targetRoot = char and char:FindFirstChild("HumanoidRootPart")
+	local localRoot = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
+	if not targetRoot or not localRoot then
+		return false
+	end
+	local offset = localRoot.Position - targetRoot.Position
+	return offset.Magnitude > 0 and targetRoot.CFrame.LookVector:Dot(offset.Unit) > 0
 end
 
 local function getEquippedWeaponName(plr)
@@ -443,6 +526,8 @@ local function _rbIsValidEnemy(plr)
 	local char = plr.Character
 	if not isAliveCharacter(char) then return false end
 	if Config.Ragebot.ImmunityCheck and isImmuneCharacter(char) then return false end
+	if Config.Ragebot.AntiKatana and isKatanaDeflecting(plr, char) then return false end
+	if Config.Ragebot.ShieldCheck and isBlockedByRiotShield(plr, char) then return false end
 	return true
 end
 
@@ -2455,14 +2540,20 @@ local function buildCombat()
 			label(b, "Modifies ItemLibrary spread, recoil, and cooldown values (GameId 6035872082) and restores backups when toggled off.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 56)
 
 		elseif name == "Ragebot" then
-			cards.Size = UDim2.new(1, -6, 0, 590)
+			cards.Size = UDim2.new(1, -6, 0, 660)
 			local a, b = section(left, "Head Ragebot & Void Spam")
-			a.Size = UDim2.new(1, 0, 0, 550)
+			a.Size = UDim2.new(1, 0, 0, 620)
 			toggle(b, "Enable Head Ragebot", Config.Ragebot.Enabled, function(v)
 				setRagebot(v)
 			end)
 			toggle(b, "Immunity Check", Config.Ragebot.ImmunityCheck, function(v)
 				Config.Ragebot.ImmunityCheck = v
+			end)
+			toggle(b, "Anti Katana", Config.Ragebot.AntiKatana, function(v)
+				Config.Ragebot.AntiKatana = v
+			end)
+			toggle(b, "Shield Check", Config.Ragebot.ShieldCheck, function(v)
+				Config.Ragebot.ShieldCheck = v
 			end)
 			toggle(b, "FOV Filter", Config.Ragebot.FovCheck, function(v)
 				Config.Ragebot.FovCheck = v
