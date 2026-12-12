@@ -21,10 +21,21 @@ if env.FearlessSkins and type(env.FearlessSkins.Unload) == "function" then
 	pcall(env.FearlessSkins.Unload)
 end
 pcall(function() RunService:UnbindFromRenderStep(RENDER_NAME) end)
-for _, name in ipairs({GUI_NAME, GUI_NAME .. "_Esp"}) do
-	local old = playerGui:FindFirstChild(name)
-	if old then old:Destroy() end
+
+local function destroyOldGuis()
+	local targets = {playerGui}
+	if type(gethui) == "function" then
+		local ok, hui = pcall(gethui)
+		if ok and hui then table.insert(targets, hui) end
+	end
+	for _, parent in ipairs(targets) do
+		for _, name in ipairs({GUI_NAME, GUI_NAME .. "_Esp", "FearlessSkins"}) do
+			local old = parent:FindFirstChild(name)
+			if old then pcall(function() old:Destroy() end) end
+		end
+	end
 end
+destroyOldGuis()
 
 local configMemory = {}
 
@@ -70,11 +81,11 @@ local aimPower = 0.8
 local lastTarget = nil
 local lastUpdate = 0
 local lastCameraLook = nil
-local recoilSuppressYaw = 0
 
 local tpEnabled = false
 local tpDistance = 12
 local tpOriginal = nil
+local lastAppliedTpDistance = nil
 
 local spinEnabled = false
 local spinSpeed = 40
@@ -165,17 +176,6 @@ screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.DisplayOrder = 200
 screenGui.Parent = playerGui
 
--- Touch-safe blocker: only active when menu is open and behind root
-local blocker = Instance.new("Frame")
-blocker.Name = "MenuBlocker"
-blocker.Size = UDim2.fromScale(1, 1)
-blocker.BackgroundTransparency = 1
-blocker.BorderSizePixel = 0
-blocker.Active = false
-blocker.Visible = false
-blocker.ZIndex = 10
-blocker.Parent = screenGui
-
 local function notify(text)
 	local g = Instance.new("CanvasGroup")
 	g.AnchorPoint = Vector2.new(0.5, 1)
@@ -205,6 +205,7 @@ fovRing.AnchorPoint = Vector2.new(0.5, 0.5)
 fovRing.Position = UDim2.fromScale(0.5, 0.5)
 fovRing.Size = UDim2.fromOffset(fovSize * 2, fovSize * 2)
 fovRing.BackgroundTransparency = 1
+fovRing.Active = false
 fovRing.Visible = false
 fovRing.ZIndex = 9
 fovRing.Parent = screenGui
@@ -276,54 +277,33 @@ local function getTarget()
 	return best
 end
 
--- // No Recoil Helper (Camera recoil kick compensation)
 local function applyNoRecoil(activeCam)
 	if not noRecoilEnabled or not activeCam then
 		lastCameraLook = activeCam and activeCam.CFrame.LookVector or nil
-		recoilSuppressYaw = 0
 		return
 	end
 
 	local currentLook = activeCam.CFrame.LookVector
 	local isFiring = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
 
-	if lastCameraLook then
-		local _, curYaw, _ = CFrame.lookAt(Vector3.zero, currentLook):ToEulerAnglesYXZ()
-		local _, prevYaw, _ = CFrame.lookAt(Vector3.zero, lastCameraLook):ToEulerAnglesYXZ()
-		local yawDelta = curYaw - prevYaw
+	if lastCameraLook and isFiring then
+		local curPitch = math.asin(math.clamp(currentLook.Y, -1, 1))
+		local prevPitch = math.asin(math.clamp(lastCameraLook.Y, -1, 1))
+		local pitchUp = curPitch - prevPitch
 
-		if isFiring then
-			local curPitch = math.asin(math.clamp(currentLook.Y, -1, 1))
-			local prevPitch = math.asin(math.clamp(lastCameraLook.Y, -1, 1))
-			local pitchUp = curPitch - prevPitch
-
-			if pitchUp > 0.0005 then
-				local pos = activeCam.CFrame.Position
-				local compensatedLook = (currentLook - Vector3.new(0, pitchUp * 0.85, 0)).Unit
-				pcall(function()
-					activeCam.CFrame = CFrame.lookAt(pos, pos + compensatedLook)
-				end)
-				currentLook = activeCam.CFrame.LookVector
-			end
-
-			if math.abs(yawDelta) > 0.0004 and math.abs(yawDelta) < 0.05 then
-				recoilSuppressYaw = recoilSuppressYaw - (yawDelta * 0.7)
-				local pos = activeCam.CFrame.Position
-				local cf = CFrame.lookAt(pos, pos + currentLook) * CFrame.Angles(0, -yawDelta * 0.65, 0)
-				pcall(function()
-					activeCam.CFrame = cf
-				end)
-				currentLook = activeCam.CFrame.LookVector
-			end
-		else
-			recoilSuppressYaw = 0
+		if pitchUp > 0.0005 then
+			local pos = activeCam.CFrame.Position
+			local compensatedLook = (currentLook - Vector3.new(0, pitchUp * 0.85, 0)).Unit
+			pcall(function()
+				activeCam.CFrame = CFrame.lookAt(pos, pos + compensatedLook)
+			end)
+			currentLook = activeCam.CFrame.LookVector
 		end
 	end
 
 	lastCameraLook = currentLook
 end
 
--- // Silent Aim Hook (Raycast + Mouse, PlayerScripts-safe)
 local function getPredictedTarget()
 	if not silentAimEnabled then return nil, nil end
 	if silentHitChance < 100 and math.random(1, 100) > silentHitChance then
@@ -419,7 +399,6 @@ if type(hookmetamethod) == "function" then
 	end)
 end
 
--- // FearlessSkins All-Skin Changer (Toggleable in 시각 tab)
 local SkinChanger = {
 	Active = false,
 	State = nil,
@@ -504,7 +483,7 @@ end
 function SkinChanger.enable()
 	if SkinChanger.Active then
 		if SkinChanger.Window then
-			SkinChanger.Window.Visible = true
+			SkinChanger.Window.Visible = not SkinChanger.Window.Visible
 		end
 		return true
 	end
@@ -592,12 +571,11 @@ function SkinChanger.enable()
 		})
 		SkinChanger.Screen = screen
 
-		local window = scButton(screen, "", {
+		local window = scMake("Frame", screen, {
 			Name = "Window",
 			BackgroundColor3 = BACK,
 			Position = UDim2.new(0.5, -280, 0.5, -180),
 			Size = UDim2.fromOffset(560, 360),
-			Modal = true,
 		})
 		SkinChanger.Window = window
 		scMake("UICorner", window, { CornerRadius = UDim.new(0, 6) })
@@ -910,6 +888,7 @@ local function renderEsp(p, char)
 end
 
 local function restoreThirdPerson()
+	lastAppliedTpDistance = nil
 	if tpOriginal then
 		local o = tpOriginal
 		tpOriginal = nil
@@ -930,15 +909,15 @@ local function enforceThirdPerson()
 			max = player.CameraMaxZoomDistance,
 		}
 	end
+	if lastAppliedTpDistance == tpDistance then return end
+	lastAppliedTpDistance = tpDistance
 	pcall(function()
 		if player.CameraMode ~= Enum.CameraMode.Classic then
 			player.CameraMode = Enum.CameraMode.Classic
 		end
-		if player.CameraMinZoomDistance ~= tpDistance or player.CameraMaxZoomDistance ~= tpDistance then
-			player.CameraMaxZoomDistance = 400
-			player.CameraMinZoomDistance = tpDistance
-			player.CameraMaxZoomDistance = tpDistance
-		end
+		player.CameraMaxZoomDistance = math.max(400, tpDistance)
+		player.CameraMinZoomDistance = tpDistance
+		player.CameraMaxZoomDistance = tpDistance
 	end)
 end
 
@@ -1404,25 +1383,46 @@ local function addKeybind(content, label)
 	end)
 end
 
+local mobileToggleGui = Instance.new("ScreenGui")
+mobileToggleGui.Name = GUI_NAME .. "_Toggle"
+mobileToggleGui.ResetOnSpawn = false
+mobileToggleGui.IgnoreGuiInset = true
+mobileToggleGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+mobileToggleGui.DisplayOrder = 250
+mobileToggleGui.Parent = playerGui
+
+local mobileToggle = Instance.new("TextButton")
+mobileToggle.Name = "CRUXMobileToggle"
+mobileToggle.Size = UDim2.fromOffset(50, 50)
+mobileToggle.Position = UDim2.new(1, -68, 1, -108)
+mobileToggle.BackgroundColor3 = C.panel
+mobileToggle.Text = "C"
+mobileToggle.TextColor3 = C.white
+mobileToggle.TextSize = 20
+mobileToggle.Font = Enum.Font.GothamBlack
+mobileToggle.AutoButtonColor = false
+mobileToggle.Active = true
+mobileToggle.Parent = mobileToggleGui
+corner(mobileToggle, 15)
+stroke(mobileToggle, C.white, 1.4)
+
 local function setMenuOpen(open)
 	if stage ~= "menu" then return end
 	menuOpen = open
 	if open then
-		blocker.Visible = true
-		blocker.Active = true
+		screenGui.Enabled = true
 		root.Visible = true
-		tw(root, 0.35, {GroupTransparency = 0})
-		tw(rootScale, 0.4, {Scale = responsiveScale}, Enum.EasingStyle.Back)
+		tw(root, 0.3, {GroupTransparency = 0})
+		tw(rootScale, 0.35, {Scale = responsiveScale}, Enum.EasingStyle.Back)
 	else
-		blocker.Active = false
-		blocker.Visible = false
-		local t = tw(root, 0.22, {GroupTransparency = 1}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-		tw(rootScale, 0.22, {Scale = responsiveScale * 0.94}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		local t = tw(root, 0.2, {GroupTransparency = 1}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		tw(rootScale, 0.2, {Scale = responsiveScale * 0.94}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		t.Completed:Connect(function()
 			if not menuOpen then
 				root.Visible = false
-				blocker.Active = false
-				blocker.Visible = false
+				if not (aimEnabled or silentAimEnabled) then
+					screenGui.Enabled = false
+				end
 			end
 		end)
 	end
@@ -1439,22 +1439,6 @@ end))
 if camera then
 	track(camera:GetPropertyChangedSignal("ViewportSize"):Connect(updateResponsiveScale))
 end
-
-local mobileToggle = Instance.new("TextButton")
-mobileToggle.Name = "CRUXMobileToggle"
-mobileToggle.Size = UDim2.fromOffset(54, 54)
-mobileToggle.Position = UDim2.new(1, -72, 1, -112)
-mobileToggle.BackgroundColor3 = C.panel
-mobileToggle.Text = "C"
-mobileToggle.TextColor3 = C.white
-mobileToggle.TextSize = 22
-mobileToggle.Font = Enum.Font.GothamBlack
-mobileToggle.AutoButtonColor = false
-mobileToggle.Active = true
-mobileToggle.ZIndex = 100
-mobileToggle.Parent = screenGui
-corner(mobileToggle, 16)
-stroke(mobileToggle, C.white, 1.4)
 
 local toggleDragging = false
 local toggleDragStart
@@ -1473,7 +1457,7 @@ track(UserInputService.InputChanged:Connect(function(input)
 	if not toggleDragging then return end
 	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
 		local delta = input.Position - toggleDragStart
-		if delta.Magnitude > 6 then toggleMoved = true end
+		if delta.Magnitude > 8 then toggleMoved = true end
 		mobileToggle.Position = UDim2.new(
 			toggleStartPosition.X.Scale, toggleStartPosition.X.Offset + delta.X,
 			toggleStartPosition.Y.Scale, toggleStartPosition.Y.Offset + delta.Y
@@ -1501,10 +1485,12 @@ addSection(aimPanel, "기본")
 addToggle(aimPanel, "aim_enabled", "에임봇 활성화", false, function(on)
 	aimEnabled = on
 	fovRing.Visible = on or silentAimEnabled
+	if fovRing.Visible then screenGui.Enabled = true end
 end)
 addToggle(aimPanel, "silent_aim_enabled", "사일런트 에임 활성화", false, function(on)
 	silentAimEnabled = on
 	fovRing.Visible = on or aimEnabled
+	if fovRing.Visible then screenGui.Enabled = true end
 end)
 
 local aimTunePanel = createPanel(aimTab.left, "조준 설정")
@@ -1528,7 +1514,6 @@ addSection(aimFilterPanel, "반동")
 addToggle(aimFilterPanel, "no_recoil_enabled", "무반동 활성화", false, function(on)
 	noRecoilEnabled = on
 	lastCameraLook = nil
-	recoilSuppressYaw = 0
 end)
 addSection(aimFilterPanel, "필터")
 addToggle(aimFilterPanel, "aim_wall", "벽 뒤 무시", false, function(on) wallCheck = on end)
@@ -1568,6 +1553,7 @@ addToggle(tpPanel, "tp_enabled", "3인칭 활성화", false, function(on)
 end)
 addSlider(tpPanel, "tp_distance", "3인칭 거리", 5, 60, 12, function(v)
 	tpDistance = v
+	lastAppliedTpDistance = nil
 end)
 
 local spinPanel = createPanel(miscTab.right, "스핀봇")
@@ -1603,7 +1589,7 @@ end)
 
 closeBtn.MouseButton1Click:Connect(function()
 	setMenuOpen(false)
-	notify("메뉴 키 [" .. menuKey.Name .. "] 로 다시 열 수 있어요")
+	notify("메뉴 키 [" .. menuKey.Name .. "] 또는 C 버튼으로 다시 열 수 있어요")
 end)
 
 unloadBtn.MouseButton1Click:Connect(function() unload() end)
@@ -1710,6 +1696,7 @@ unload = function()
 	cleanupAll()
 
 	pcall(function() espGui:Destroy() end)
+	pcall(function() mobileToggleGui:Destroy() end)
 	pcall(function() screenGui:Destroy() end)
 	env.__CRUXUnload = nil
 end
