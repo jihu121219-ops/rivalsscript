@@ -29,7 +29,7 @@ local function destroyOldGuis()
 		if ok and hui then table.insert(targets, hui) end
 	end
 	for _, parent in ipairs(targets) do
-		for _, name in ipairs({GUI_NAME, GUI_NAME .. "_Esp", "FearlessSkins"}) do
+		for _, name in ipairs({GUI_NAME, GUI_NAME .. "_Esp", GUI_NAME .. "_Toggle", "FearlessSkins"}) do
 			local old = parent:FindFirstChild(name)
 			if old then pcall(function() old:Destroy() end) end
 		end
