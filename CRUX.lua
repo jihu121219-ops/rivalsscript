@@ -1,4 +1,4 @@
--- CRUX Integrated Script (Compact Mobile UI + Scale Slider & Presets + Resizable UI + Mobile Toggle + Head-Lock Ragebot + Deep Immunity Check + VoidSpam/Desync/CamLock + Aimbot/SilentAim/Fastshot/Cosmetics + Unload + Config Manager)
+-- CRUX Requested Features Build: Aimbot / Silent Aim / Ragebot / Triggerbot / ESP / World / Cosmetics / Config
 
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
@@ -61,16 +61,12 @@ local Config = {
 		ShowFOV = true,
 		ESP = false,
 	},
-	Fastshot = {
-		Enabled = false,
-		Applied = false,
-	},
+	Triggerbot = { Enabled = false, Interval = 0.12 },
+	ESP = { Enabled = false },
+	World = { SkyboxEnabled = false, SkyboxId = "", WeatherEnabled = false, Weather = "Clear", LightingEnabled = false, ClockTime = 14, Brightness = 2, GraphicsEnabled = false },
 	Ragebot = {
 		Enabled = false,
 		ImmunityCheck = true,
-		VoidSpam = false,
-		CamLock = true,
-		Desync = false,
 		ProjTP = true,
 		FovCheck = false,
 		Fov = 360,
@@ -78,8 +74,6 @@ local Config = {
 		OriginDropY = 5,
 		FireInterval = 0.04,
 		TeamCheck = true,
-		VoidY = -100,
-		VoidXZ = 30,
 		MaxDistance = 1000,
 	},
 	FOV = {
@@ -988,79 +982,7 @@ pcall(function()
 end)
 
 -- ============================================================================
--- 3. FASTSHOT MODULE (Toggleable ON/OFF)
--- ============================================================================
-local FastshotBackups = {}
-
-local function setFastshot(enabled)
-	Config.Fastshot.Enabled = enabled
-	if game.GameId ~= 6035872082 then
-		return
-	end
-
-	local okLib, itemLib = pcall(function()
-		return require(ReplicatedStorage:WaitForChild("Modules"):WaitForChild("ItemLibrary"))
-	end)
-	if not okLib or not itemLib or type(itemLib.Items) ~= "table" then
-		return
-	end
-
-	local gunExceptions = {
-		["Sniper"] = false,
-		["Crossbow"] = false,
-		["Bow"] = false,
-		["RPG"] = false,
-	}
-
-	local gunFields = { "ShootSpread", "ShootAccuracy", "ShootRecoil", "ShootCooldown", "ShootBurstCooldown" }
-	local meleeFields = { "AttackCooldown", "SwingCooldown", "MeleeCooldown", "Cooldown", "RecoveryTime", "ResetTime" }
-
-	if enabled then
-		for name, data in pairs(itemLib.Items) do
-			if typeof(data) == "table" then
-				if not FastshotBackups[name] then
-					FastshotBackups[name] = {}
-				end
-				if not gunExceptions[name] then
-					for _, key in ipairs(gunFields) do
-						if data[key] ~= nil then
-							if FastshotBackups[name][key] == nil then
-								FastshotBackups[name][key] = data[key]
-							end
-							if key == "ShootCooldown" or key == "ShootBurstCooldown" then
-								data[key] = 0.001
-							else
-								data[key] = 0
-							end
-						end
-					end
-				end
-				for _, key in ipairs(meleeFields) do
-					if data[key] ~= nil then
-						if FastshotBackups[name][key] == nil then
-							FastshotBackups[name][key] = data[key]
-						end
-						data[key] = 0.001
-					end
-				end
-			end
-		end
-		Config.Fastshot.Applied = true
-	else
-		for name, saved in pairs(FastshotBackups) do
-			local data = itemLib.Items[name]
-			if typeof(data) == "table" and type(saved) == "table" then
-				for key, origVal in pairs(saved) do
-					data[key] = origVal
-				end
-			end
-		end
-		Config.Fastshot.Applied = false
-	end
-end
-
--- ============================================================================
--- 4. RAGEBOT + IMMUNITY CHECK + VOID SPAM + DESYNC + CAM LOCK MODULE
+-- 4. RAGEBOT + IMMUNITY CHECK MODULE
 -- ============================================================================
 local _rbUseItemRemote = nil
 local _rbSsEnum = nil
@@ -1188,68 +1110,6 @@ local function _rbPickClosestToMouse()
 	return best
 end
 
--- Desync (_wbDsync)
-local _wbDsyncConn = nil
-local _wbDsyncTgt = nil
-
-local function _wbDsyncStop()
-	_wbDsyncTgt = nil
-	if _wbDsyncConn then
-		_wbDsyncConn:Disconnect()
-		_wbDsyncConn = nil
-	end
-	pcall(function()
-		RunService:UnbindFromRenderStep("_wbDs")
-	end)
-end
-
-local function _wbDsyncStart(target)
-	if _wbDsyncConn then
-		_wbDsyncConn:Disconnect()
-		_wbDsyncConn = nil
-	end
-	_wbDsyncTgt = target
-	_wbDsyncConn = RunService.Heartbeat:Connect(function()
-		if not Config.Ragebot.Desync then
-			_wbDsyncStop()
-			return
-		end
-		local hrp = LocalPlayer.Character and LocalPlayer.Character:FindFirstChild("HumanoidRootPart")
-		if not hrp then return end
-		local tgt = target
-		if not (tgt and tgt.Parent and _rbIsValidEnemy(tgt)) then
-			tgt = _rbPickClosestToMouse()
-			_wbDsyncTgt = tgt
-		end
-		local tRoot = tgt and tgt.Character and tgt.Character:FindFirstChild("HumanoidRootPart")
-		if not tRoot then return end
-		local desyncCF = tRoot.CFrame * CFrame.new(0, -5, 0)
-		local backupCF = hrp.CFrame
-		local backupVel = hrp.AssemblyLinearVelocity
-		local backupRot = hrp.AssemblyAngularVelocity
-		hrp.CFrame = desyncCF
-		RunService:BindToRenderStep("_wbDs", 101, function()
-			if hrp and hrp.Parent then
-				hrp.CFrame = backupCF
-				hrp.AssemblyLinearVelocity = backupVel
-				hrp.AssemblyAngularVelocity = backupRot
-			end
-			pcall(function()
-				RunService:UnbindFromRenderStep("_wbDs")
-			end)
-		end)
-	end)
-end
-
-local function setDesync(enabled)
-	Config.Ragebot.Desync = enabled
-	if enabled then
-		_wbDsyncStart(_rbPickClosestToMouse())
-	else
-		_wbDsyncStop()
-	end
-end
-
 -- Projectile TP (_startPTP -> Head Target, Skipping Immune Targets)
 local _ptpActive = false
 local _ptpHooks = {}
@@ -1326,76 +1186,6 @@ local function _startPTP(on)
 		if _ptpActive and _PTP_FOLDERS[child.Name] then _ptpHookFolder(child) end
 	end)
 	_ptpHooks[#_ptpHooks + 1] = wc
-end
-
--- Void Spam phase controller (ported from 언넴소스; adapted to this script's Config API)
--- The source uses separate attack/hide windows. This port preserves the timing/state
--- transitions without importing its unavailable obfuscated controller dependencies.
-local _voidConn = nil
-local _voidCamBound = false
-local _voidFlip = false
-local _voidLastTick = 0
-local _voidSavedCam = nil
-
-local function _unbindVoidCam()
-    _voidCamBound = false
-    pcall(function() RunService:UnbindFromRenderStep("_riv_vs_cam") end)
-end
-
-local function _applyVoidSpamAndCamLock()
-    if _voidConn then _voidConn:Disconnect(); _voidConn = nil end
-    _unbindVoidCam()
-    _voidFlip = false
-    _voidSavedCam = nil
-    if Config.Ragebot.VoidSpam ~= true then return end
-
-    local delayWindow = math.max(0.05, tonumber(Config.Ragebot.VoidSpamDelay) or 0.05)
-    local attackWindow = math.max(0.05, tonumber(Config.Ragebot.VoidSpamAttack) or 0.10)
-    _voidLastTick = os.clock() + attackWindow
-
-    if Config.Ragebot.CamLock ~= false then
-        _voidCamBound = true
-        RunService:BindToRenderStep("_riv_vs_cam", Enum.RenderPriority.Camera.Value + 1, function()
-            Camera = Workspace.CurrentCamera
-            if _voidSavedCam and Camera and Config.Ragebot.VoidSpam and Config.Ragebot.CamLock then
-                Camera.CFrame = _voidSavedCam
-            end
-        end)
-    end
-
-    _voidConn = RunService.Heartbeat:Connect(function()
-        if not Config.Ragebot.VoidSpam then return end
-        Camera = Workspace.CurrentCamera
-        if Config.Ragebot.CamLock and Camera then _voidSavedCam = Camera.CFrame end
-
-        local now = os.clock()
-        if now >= _voidLastTick then
-            _voidFlip = not _voidFlip
-            _voidLastTick = now + (_voidFlip and delayWindow or attackWindow)
-        end
-
-        -- Hide phase uses the existing configurable void position; attack phase returns
-        -- control to the normal Ragebot attack loop. No unavailable source globals are used.
-        local char = LocalPlayer.Character
-        local hrp = char and char:FindFirstChild("HumanoidRootPart")
-        if not hrp then return end
-        if _voidFlip then
-            local xz = tonumber(Config.Ragebot.VoidXZ) or 30
-            local y = tonumber(Config.Ragebot.VoidY) or -100
-            local base = hrp.Position
-            hrp.CFrame = CFrame.new(base.X + math.random(-xz, xz), y, base.Z + math.random(-xz, xz))
-        end
-    end)
-end
-
-local function setVoidSpam(enabled)
-    Config.Ragebot.VoidSpam = enabled == true
-    _applyVoidSpamAndCamLock()
-end
-
-local function setVoidCamLock(enabled)
-    Config.Ragebot.CamLock = enabled == true
-    _applyVoidSpamAndCamLock()
 end
 
 -- Ragebot Head-Hit Loop (With Deep Immunity Check)
@@ -1888,6 +1678,132 @@ env.RivalsCosmeticsCleanup = function()
 	env.RivalsCosmeticsCleanup = nil
 end
 
+
+-- ============================================================================
+-- REQUESTED LOCAL VISUALS + TRIGGERBOT
+-- ============================================================================
+local TriggerbotLastShot = 0
+local WorldOriginal, WeatherAtmosphere, WeatherCC, GraphicsOriginal, SkyOriginal
+local function triggerbotStep()
+	if not Config.Triggerbot.Enabled then return end
+	local cam = Workspace.CurrentCamera
+	if not cam then return end
+	local vp = cam.ViewportSize
+	local ray = cam:ViewportPointToRay(vp.X * 0.5, vp.Y * 0.5)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { LocalPlayer.Character }
+	params.IgnoreWater = true
+	local hit = Workspace:Raycast(ray.Origin, ray.Direction * 1200, params)
+	if not hit then return end
+	local model = hit.Instance:FindFirstAncestorOfClass("Model")
+	local target = model and Players:GetPlayerFromCharacter(model)
+	if not target or not isEnemyPlayer(target) or not isAliveCharacter(model) then return end
+	local now = os.clock()
+	if now - TriggerbotLastShot < (Config.Triggerbot.Interval or 0.12) then return end
+	TriggerbotLastShot = now
+	pcall(function()
+		VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, true, game, 0)
+		task.delay(0.035, function()
+			pcall(function() VirtualInputManager:SendMouseButtonEvent(vp.X * 0.5, vp.Y * 0.5, 0, false, game, 0) end)
+		end)
+	end)
+end
+
+local function setWorldLighting(on)
+	local lighting = game:GetService("Lighting")
+	if on then
+		if not WorldOriginal then
+			WorldOriginal = {ClockTime=lighting.ClockTime, Brightness=lighting.Brightness, Ambient=lighting.Ambient, OutdoorAmbient=lighting.OutdoorAmbient}
+		end
+		lighting.ClockTime = Config.World.ClockTime or 14
+		lighting.Brightness = Config.World.Brightness or 2
+		lighting.Ambient = Color3.fromRGB(115,115,135)
+		lighting.OutdoorAmbient = Color3.fromRGB(145,145,165)
+	elseif WorldOriginal then
+		for k,v in pairs(WorldOriginal) do pcall(function() lighting[k]=v end) end
+		WorldOriginal = nil
+	end
+end
+
+local function setWorldWeather(on)
+	local lighting = game:GetService("Lighting")
+	if on then
+		if not WeatherAtmosphere then
+			WeatherAtmosphere = Instance.new("Atmosphere")
+			WeatherAtmosphere.Name = "CRUX_LocalWeather"
+			WeatherAtmosphere.Parent = lighting
+		end
+		if not WeatherCC then
+			WeatherCC = Instance.new("ColorCorrectionEffect")
+			WeatherCC.Name = "CRUX_WeatherTone"
+			WeatherCC.Parent = lighting
+		end
+		if Config.World.Weather == "Heavy Rain" then
+			WeatherAtmosphere.Density, WeatherAtmosphere.Haze = 0.48, 2.5
+			WeatherAtmosphere.Color = Color3.fromRGB(145,155,175)
+			WeatherCC.Brightness, WeatherCC.Saturation = -0.08, -0.18
+		elseif Config.World.Weather == "Fog" then
+			WeatherAtmosphere.Density, WeatherAtmosphere.Haze = 0.65, 5
+			WeatherAtmosphere.Color = Color3.fromRGB(185,190,200)
+			WeatherCC.Brightness, WeatherCC.Saturation = -0.03, -0.1
+		else
+			WeatherAtmosphere.Density, WeatherAtmosphere.Haze = 0.18, 0
+			WeatherAtmosphere.Color = Color3.fromRGB(199,199,199)
+			WeatherCC.Brightness, WeatherCC.Saturation = 0, 0
+		end
+	elseif WeatherAtmosphere then
+		WeatherAtmosphere:Destroy(); WeatherAtmosphere = nil
+		if WeatherCC then WeatherCC:Destroy(); WeatherCC = nil end
+	end
+end
+
+local function setWorldSkybox(on)
+	local lighting = game:GetService("Lighting")
+	local old = lighting:FindFirstChild("CRUX_LocalSky")
+	if old then old:Destroy() end
+	if not on then
+		if SkyOriginal and not SkyOriginal.Parent then SkyOriginal.Parent = lighting end
+		SkyOriginal = nil
+		return
+	end
+	if not SkyOriginal then
+		local existing = lighting:FindFirstChildOfClass("Sky")
+		if existing and existing.Name ~= "CRUX_LocalSky" then
+			SkyOriginal = existing:Clone()
+			existing:Destroy()
+		end
+	end
+	local asset = tostring(Config.World.SkyboxId or ""):match("%d+")
+	if not asset then return end
+	local sky = Instance.new("Sky")
+	sky.Name = "CRUX_LocalSky"
+	local uri = "rbxassetid://" .. asset
+	sky.SkyboxBk, sky.SkyboxDn, sky.SkyboxFt = uri, uri, uri
+	sky.SkyboxLf, sky.SkyboxRt, sky.SkyboxUp = uri, uri, uri
+	sky.Parent = lighting
+end
+
+local function setGraphicsOptimization(on)
+	local lighting = game:GetService("Lighting")
+	local terrain = Workspace:FindFirstChildOfClass("Terrain")
+	if on then
+		if not GraphicsOriginal then
+			GraphicsOriginal = {GlobalShadows=lighting.GlobalShadows, FogEnd=lighting.FogEnd, Decoration=terrain and terrain.Decoration}
+			pcall(function() GraphicsOriginal.QualityLevel = settings().Rendering.QualityLevel end)
+		end
+		lighting.GlobalShadows = false
+		lighting.FogEnd = 1000000
+		if terrain then terrain.Decoration = false end
+		pcall(function() settings().Rendering.QualityLevel = Enum.QualityLevel.Level01 end)
+	elseif GraphicsOriginal then
+		pcall(function() lighting.GlobalShadows=GraphicsOriginal.GlobalShadows; lighting.FogEnd=GraphicsOriginal.FogEnd end)
+		if terrain and GraphicsOriginal.Decoration ~= nil then pcall(function() terrain.Decoration=GraphicsOriginal.Decoration end) end
+		if GraphicsOriginal.QualityLevel ~= nil then pcall(function() settings().Rendering.QualityLevel=GraphicsOriginal.QualityLevel end) end
+		GraphicsOriginal = nil
+	end
+end
+
 -- ============================================================================
 -- 6. ESP MODULE
 -- ============================================================================
@@ -1911,7 +1827,7 @@ local function updateESP()
 		if plr ~= LocalPlayer then
 			local character = plr.Character
 			local head = character and character:FindFirstChild("Head")
-			if not Config.SilentAim.ESP or not isEnemyPlayer(plr) or not isAliveCharacter(character) or not head then
+			if not Config.ESP.Enabled or not isEnemyPlayer(plr) or not isAliveCharacter(character) or not head then
 				removeESP(plr)
 			else
 				local entry = ESPObjects[plr]
@@ -2127,11 +2043,12 @@ local function loadConfigByName(rawName)
 	mergeTable(Config, loadedData)
 	SelectedConfigName = name
 
-	setFastshot(Config.Fastshot.Enabled == true)
 	setRagebot(Config.Ragebot.Enabled == true)
-	setVoidSpam(Config.Ragebot.VoidSpam == true)
-	setDesync(Config.Ragebot.Desync == true)
 	setCosmeticsUnlock(Config.Cosmetics.UnlockAll == true)
+	setWorldSkybox(Config.World.SkyboxEnabled == true)
+	setWorldWeather(Config.World.WeatherEnabled == true)
+	setWorldLighting(Config.World.LightingEnabled == true)
+	setGraphicsOptimization(Config.World.GraphicsEnabled == true)
 
 	if type(applyMobileTogglePosition) == "function" then
 		applyMobileTogglePosition(Config.UI.MobileButtonPos)
@@ -2596,7 +2513,7 @@ local function buildCombat()
 	}, content)
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, tabScroll)
 
-	local tabNames = { "Aimbot", "Silent Aim", "Fastshot", "Triggerbot", "Ragebot", "HvH Helper", "Counter", "Weapons" }
+	local tabNames = { "Aimbot", "Silent Aim", "Triggerbot", "Ragebot" }
 	local tabButtons = {}
 
 	local function renderTab(name)
@@ -2715,14 +2632,6 @@ local function buildCombat()
 			toggle(b, "Sticky Target", Config.SilentAim.StickyTarget, function(v)
 				Config.SilentAim.StickyTarget = v
 			end)
-			toggle(b, "ESP", Config.SilentAim.ESP, function(v)
-				Config.SilentAim.ESP = v
-				if not v then
-					for plr in pairs(ESPObjects) do
-						removeESP(plr)
-					end
-				end
-			end)
 
 			local f, fb = section(right, "Silent Aim FOV & Range")
 			f.Size = UDim2.new(1, 0, 0, 210)
@@ -2730,18 +2639,22 @@ local function buildCombat()
 			slider(fb, "FOV Radius", 10, 500, Config.SilentAim.FOV, " px", function(v) Config.SilentAim.FOV = v end)
 			slider(fb, "Max Distance", 25, 1000, Config.SilentAim.MaxHitDistance, " studs", function(v) Config.SilentAim.MaxHitDistance = v end)
 
-		elseif name == "Fastshot" then
-			cards.Size = UDim2.new(1, -6, 0, 230)
-			local a, b = section(left, "Fastshot Settings")
-			a.Size = UDim2.new(1, 0, 0, 190)
-			toggle(b, "Enable Fastshot", Config.Fastshot.Enabled, function(v)
-				setFastshot(v)
+
+		elseif name == "Triggerbot" then
+			cards.Size = UDim2.new(1, -6, 0, 260)
+			local a, b = section(left, "Triggerbot")
+			a.Size = UDim2.new(1, 0, 0, 210)
+			toggle(b, "Enable Triggerbot", Config.Triggerbot.Enabled, function(v)
+				Config.Triggerbot.Enabled = v
 			end)
-			label(b, "Modifies ItemLibrary spread, recoil, and cooldown values (GameId 6035872082) and restores backups when toggled off.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 56)
+			slider(b, "Fire Interval", 5, 1000, math.floor(Config.Triggerbot.Interval * 1000), " ms", function(v)
+				Config.Triggerbot.Interval = v / 1000
+			end)
+			label(b, "Fires only when the center ray is on a living enemy player.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 40)
 
 		elseif name == "Ragebot" then
 			cards.Size = UDim2.new(1, -6, 0, 590)
-			local a, b = section(left, "Head Ragebot & Void Spam")
+			local a, b = section(left, "Ragebot")
 			a.Size = UDim2.new(1, 0, 0, 550)
 			toggle(b, "Enable Head Ragebot", Config.Ragebot.Enabled, function(v)
 				setRagebot(v)
@@ -2755,21 +2668,6 @@ local function buildCombat()
 					_rageFovCircle.Visible = Config.Ragebot.Enabled and v and main.Visible
 				end
 			end)
-			toggle(b, "Void Spam", Config.Ragebot.VoidSpam, function(v)
-				setVoidSpam(v)
-			end)
-			toggle(b, "Cam Lock (Void)", Config.Ragebot.CamLock, function(v)
-				setVoidCamLock(v)
-			end)
-			toggle(b, "Desync", Config.Ragebot.Desync, function(v)
-				setDesync(v)
-			end)
-			toggle(b, "Projectile TP (Head)", Config.Ragebot.ProjTP, function(v)
-				Config.Ragebot.ProjTP = v
-				if Config.Ragebot.Enabled then
-					_startPTP(v)
-				end
-			end)
 			toggle(b, "Team Check", Config.Ragebot.TeamCheck, function(v)
 				Config.Ragebot.TeamCheck = v
 			end)
@@ -2779,9 +2677,6 @@ local function buildCombat()
 					_rageFovCircle.Radius = v
 				end
 			end)
-			slider(b, "Void Y", -250, -10, math.abs(Config.Ragebot.VoidY), " studs", function(v)
-				Config.Ragebot.VoidY = -math.abs(v)
-			end)
 
 			local rCard, rb = section(right, "Head Hit Tuning & Range")
 			rCard.Size = UDim2.new(1, 0, 0, 320)
@@ -2790,9 +2685,6 @@ local function buildCombat()
 			end)
 			slider(rb, "Fire Interval (ms)", 10, 250, math.floor((Config.Ragebot.FireInterval or 0.04) * 1000 + 0.5), " ms", function(v)
 				Config.Ragebot.FireInterval = math.max(0.01, v / 1000)
-			end)
-			slider(rb, "Void XZ Spread", 0, 120, Config.Ragebot.VoidXZ, " studs", function(v)
-				Config.Ragebot.VoidXZ = v
 			end)
 			slider(rb, "Max Distance", 50, 2000, Config.Ragebot.MaxDistance, " studs", function(v)
 				Config.Ragebot.MaxDistance = v
@@ -2840,20 +2732,41 @@ local function buildConfigPage()
 	}, content)
 
 	local left = make("Frame", {
-		Size = UDim2.new(0.49, 0, 0, 320),
+		Size = UDim2.new(0.49, 0, 0, 430),
 		BackgroundTransparency = 1,
 	}, scroll)
 	local right = make("Frame", {
 		Position = UDim2.new(0.51, 0, 0, 0),
-		Size = UDim2.new(0.49, 0, 0, 320),
+		Size = UDim2.new(0.49, 0, 0, 430),
 		BackgroundTransparency = 1,
 	}, scroll)
 
 	local cCard, cb = section(left, "Config Create & Save")
-	cCard.Size = UDim2.new(1, 0, 0, 275)
+	cCard.Size = UDim2.new(1, 0, 0, 385)
 
 	local statusLbl = label(cb, "Status: Ready", 10, theme.muted)
 	statusLbl.Size = UDim2.new(1, 0, 0, 24)
+	local shareBox = make("TextBox", {Size=UDim2.new(1,0,0,58), BackgroundColor3=theme.field, Text="", PlaceholderText="Export JSON appears here; paste JSON here to import.", PlaceholderColor3=theme.muted, TextColor3=theme.text, Font=Enum.Font.Code, TextSize=9, TextWrapped=true, TextXAlignment=Enum.TextXAlignment.Left, TextYAlignment=Enum.TextYAlignment.Top, ClearTextOnFocus=false, MultiLine=true}, cb)
+	make("UICorner", {CornerRadius=UDim.new(0,7)}, shareBox)
+	local shareRow=row(cb,28)
+	local exportBtn=make("TextButton",{Size=UDim2.new(0.49,0,1,0),BackgroundColor3=theme.field,Text="Export / Copy",TextColor3=theme.text,Font=Enum.Font.GothamSemibold,TextSize=10,AutoButtonColor=false},shareRow)
+	local importBtn=make("TextButton",{Position=UDim2.new(0.51,0,0,0),Size=UDim2.new(0.49,0,1,0),BackgroundColor3=theme.accent,Text="Import JSON",TextColor3=Color3.new(0,0,0),Font=Enum.Font.GothamBold,TextSize=10,AutoButtonColor=false},shareRow)
+	make("UICorner",{CornerRadius=UDim.new(0,7)},exportBtn); make("UICorner",{CornerRadius=UDim.new(0,7)},importBtn)
+	exportBtn.Activated:Connect(function()
+		local encoded=HttpService:JSONEncode(Config); shareBox.Text=encoded
+		if setclipboard then pcall(setclipboard,encoded) end
+		statusLbl.Text="Status: config exported"
+	end)
+	importBtn.Activated:Connect(function()
+		local ok,decoded=pcall(HttpService.JSONDecode,HttpService,shareBox.Text)
+		if not ok or type(decoded)~="table" then statusLbl.Text="Status: invalid JSON"; return end
+		mergeTable(Config,decoded)
+		setRagebot(Config.Ragebot.Enabled==true); setCosmeticsUnlock(Config.Cosmetics.UnlockAll==true)
+		setWorldSkybox(Config.World.SkyboxEnabled==true); setWorldWeather(Config.World.WeatherEnabled==true)
+		setWorldLighting(Config.World.LightingEnabled==true); setGraphicsOptimization(Config.World.GraphicsEnabled==true)
+		if rebuildCurrentPage then rebuildCurrentPage() end
+		statusLbl.Text="Status: config imported"
+	end)
 
 	local createRow = row(cb, 30)
 	local nameBox = make("TextBox", {
@@ -2896,7 +2809,7 @@ local function buildConfigPage()
 	make("UICorner", { CornerRadius = UDim.new(0, 7) }, saveBtn)
 
 	local mCard, mb = section(right, "Saved Configs (Load / Delete)")
-	mCard.Size = UDim2.new(1, 0, 0, 275)
+	mCard.Size = UDim2.new(1, 0, 0, 385)
 
 	local savedList = listSavedConfigs()
 	local cfgDropdown = dropdown(mb, "Select Config", savedList, SelectedConfigName, function(chosen)
@@ -2982,18 +2895,75 @@ local function buildSimplePage(name)
 		CanvasSize = UDim2.new(0, 0, 0, 0),
 		AutomaticCanvasSize = Enum.AutomaticSize.Y,
 	}, content)
+	local pageHeight = (name == "World" and 600) or (name == "Cosmetics" and 560) or 360
 	local l = make("Frame", {
-		Size = UDim2.new(0.54, 0, 0, 360),
+		Size = UDim2.new(0.72, 0, 0, pageHeight),
 		BackgroundTransparency = 1,
 	}, scroll)
 	local a, b = section(l, name)
-	a.Size = UDim2.new(1, 0, 0, 325)
+	a.Size = UDim2.new(1, 0, 0, pageHeight - 35)
 
-	if name == "Cosmetics" then
-		toggle(b, "Unlock All Cosmetics", Config.Cosmetics.UnlockAll, function(v)
-			setCosmeticsUnlock(v)
+	if name == "ESP" then
+		toggle(b, "Enable Player ESP", Config.ESP.Enabled, function(v)
+			Config.ESP.Enabled = v
+			if not v then for plr in pairs(ESPObjects) do removeESP(plr) end end
 		end)
-		label(b, "Toggles Rivals cosmetic inventory unlock, skin/wrap/charm hooks, and restores on disable.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 50)
+		label(b, "Enemy name, distance, health, weapon and immunity state.", 11, theme.muted).Size = UDim2.new(1, 0, 0, 48)
+	elseif name == "World" then
+		toggle(b, "Custom Skybox", Config.World.SkyboxEnabled, function(v) Config.World.SkyboxEnabled=v; setWorldSkybox(v) end)
+		local skyRow = row(b, 48)
+		local skyLabel = label(skyRow, "Skybox Asset ID", 11); skyLabel.Size = UDim2.new(1,0,0,16)
+		local skyBox = make("TextBox", {Position=UDim2.fromOffset(0,18), Size=UDim2.new(1,0,0,28), BackgroundColor3=theme.field, Text=Config.World.SkyboxId, PlaceholderText="Roblox image asset ID", TextColor3=theme.text, PlaceholderColor3=theme.muted, Font=Enum.Font.Gotham, TextSize=11, ClearTextOnFocus=false}, skyRow)
+		make("UICorner", {CornerRadius=UDim.new(0,7)}, skyBox)
+		skyBox.FocusLost:Connect(function() Config.World.SkyboxId=skyBox.Text; if Config.World.SkyboxEnabled then setWorldSkybox(true) end end)
+		toggle(b, "Local Weather / Atmosphere", Config.World.WeatherEnabled, function(v) Config.World.WeatherEnabled=v; setWorldWeather(v) end)
+		dropdown(b, "Weather Preset", {"Clear","Heavy Rain","Fog"}, Config.World.Weather, function(v) Config.World.Weather=v; if Config.World.WeatherEnabled then setWorldWeather(true) end end)
+		toggle(b, "Custom Lighting", Config.World.LightingEnabled, function(v) Config.World.LightingEnabled=v; setWorldLighting(v) end)
+		slider(b, "Clock Time", 0, 24, Config.World.ClockTime, "", function(v) Config.World.ClockTime=v; if Config.World.LightingEnabled then setWorldLighting(true) end end)
+		slider(b, "Brightness", 0, 10, Config.World.Brightness, "", function(v) Config.World.Brightness=v; if Config.World.LightingEnabled then setWorldLighting(true) end end)
+		toggle(b, "Graphics Optimization", Config.World.GraphicsEnabled, function(v) Config.World.GraphicsEnabled=v; setGraphicsOptimization(v) end)
+	elseif name == "Cosmetics" then
+		toggle(b, "Unlock All Cosmetics", Config.Cosmetics.UnlockAll, function(v) setCosmeticsUnlock(v) end)
+		local loadRow = row(b, 28)
+		local loadCos = make("TextButton", {Size=UDim2.new(1,0,1,0), BackgroundColor3=theme.field, Text="Load Cosmetic Catalog", TextColor3=theme.text, Font=Enum.Font.GothamSemibold, TextSize=11, AutoButtonColor=false}, loadRow)
+		make("UICorner", {CornerRadius=UDim.new(0,7)}, loadCos)
+		local status = label(b, "Load the catalog before selecting a skin, wrap or charm.", 10, theme.muted); status.Size=UDim2.new(1,0,0,28)
+		local weaponDrop = dropdown(b, "Weapon", {"Assault Rifle","Shotgun","Sniper","Handgun"}, Config.Cosmetics.SelectedWeapon or "Assault Rifle", function(v) Config.Cosmetics.SelectedWeapon=v end)
+		local skinDrop = dropdown(b, "Skin", {"None"}, "None", function(v) Config.Cosmetics.SelectedSkin=v end)
+		local wrapDrop = dropdown(b, "Wrap", {"None"}, "None", function(v) Config.Cosmetics.SelectedWrap=v end)
+		local charmDrop = dropdown(b, "Charm", {"None"}, "None", function(v) Config.Cosmetics.SelectedCharm=v end)
+		local function cosmeticOptions(slot)
+			local out={"None"}
+			if Cos_State.Lib and type(Cos_State.Lib.Cosmetics)=="table" then
+				for nm,item in pairs(Cos_State.Lib.Cosmetics) do if type(item)=="table" and item.Type==slot then table.insert(out,nm) end end
+			end
+			table.sort(out); return out
+		end
+		loadCos.Activated:Connect(function()
+			task.spawn(function()
+				if not Cos_InitModules() then status.Text="Status: cosmetic modules unavailable"; return end
+				local weapons={}; local inv=Cos_GetData("WeaponInventory")
+				if type(inv)=="table" then for _,w in pairs(inv) do if w.Name then table.insert(weapons,w.Name) end end end
+				table.sort(weapons)
+				if #weapons>0 then weaponDrop.SetOptions(weapons,Config.Cosmetics.SelectedWeapon or weapons[1]) end
+				skinDrop.SetOptions(cosmeticOptions("Skin"),Config.Cosmetics.SelectedSkin)
+				wrapDrop.SetOptions(cosmeticOptions("Wrap"),Config.Cosmetics.SelectedWrap)
+				charmDrop.SetOptions(cosmeticOptions("Charm"),Config.Cosmetics.SelectedCharm)
+				status.Text="Status: catalog loaded"
+			end)
+		end)
+		local applyRow=row(b,28)
+		local applyCos=make("TextButton",{Size=UDim2.new(1,0,1,0),BackgroundColor3=theme.accent,Text="Apply Skin / Wrap / Charm",TextColor3=Color3.new(0,0,0),Font=Enum.Font.GothamBold,TextSize=11,AutoButtonColor=false},applyRow)
+		make("UICorner",{CornerRadius=UDim.new(0,7)},applyCos)
+		applyCos.Activated:Connect(function()
+			if not Cos_InitModules() then status.Text="Status: cosmetic modules unavailable"; return end
+			local weapon=weaponDrop.GetSelected()
+			for slot,value in pairs({Skin=skinDrop.GetSelected(),Wrap=wrapDrop.GetSelected(),Charm=charmDrop.GetSelected()}) do
+				Cos_Equip(weapon,slot,(value and value~="None") and value or nil)
+			end
+			status.Text="Status: applied locally to "..tostring(weapon)
+		end)
+		label(b, "Uses the local Rivals cosmetic catalog. Choices are stored in the script's cosmetic save file.", 10, theme.muted).Size=UDim2.new(1,0,0,36)
 	elseif name == "Settings" then
 		slider(b, "UI Scale", 35, 120, Config.UI.ScalePercent or 52, "%", function(v)
 			Config.UI.ScalePercent = v
@@ -3060,7 +3030,7 @@ rebuildCurrentPage = function()
 	end
 end
 
-local pagesNames = { "Combat", "Visuals", "Players", "World", "Misc", "Cosmetics", "Config", "Settings" }
+local pagesNames = { "Combat", "ESP", "World", "Cosmetics", "Config", "Settings" }
 for i, n in ipairs(pagesNames) do
 	local b = make("TextButton", {
 		Size = UDim2.new(1, -6, 0, 34),
@@ -3174,6 +3144,8 @@ trackConn(RunService.RenderStepped:Connect(function(dt)
 		SA_FOVCircle.Color = env.__SA_Lock and Color3.fromRGB(255, 0, 0) or Color3.fromRGB(125, 125, 140)
 	end
 
+	pcall(triggerbotStep)
+
 	if Config.Aimbot.Enabled and main.Parent then
 		local targetPart = findAimbotTarget()
 		if targetPart and targetPart.Parent then
@@ -3196,7 +3168,7 @@ trackConn(RunService.RenderStepped:Connect(function(dt)
 	SA_State.EspAcc += dt
 	if SA_State.EspAcc >= 0.15 then
 		SA_State.EspAcc = 0
-		if Config.SilentAim.ESP then
+		if Config.ESP.Enabled then
 			pcall(updateESP)
 		end
 	end
@@ -3205,15 +3177,15 @@ end))
 env.CRUX_Cleanup = function()
 	Config.Aimbot.Enabled = false
 	Config.SilentAim.Enabled = false
-	setFastshot(false)
+	Config.Triggerbot.Enabled = false
 	setRagebot(false)
-	setVoidSpam(false)
-	setDesync(false)
 	setCosmeticsUnlock(false)
+	setWorldSkybox(false)
+	setWorldWeather(false)
+	setWorldLighting(false)
+	setGraphicsOptimization(false)
 
 	pcall(function() RunService:UnbindFromRenderStep("crux_ragebot_aim") end)
-	pcall(function() RunService:UnbindFromRenderStep("_riv_vs_cam") end)
-	pcall(function() RunService:UnbindFromRenderStep("_wbDs") end)
 
 	if GunModule and OriginalGunStartShooting and GunModule.StartShooting ~= OriginalGunStartShooting then
 		GunModule.StartShooting = OriginalGunStartShooting
