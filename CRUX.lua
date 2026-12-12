@@ -1328,75 +1328,74 @@ local function _startPTP(on)
 	_ptpHooks[#_ptpHooks + 1] = wc
 end
 
--- Void Spam + 화면 고정 (_riv_vs_cam)
+-- Void Spam phase controller (ported from 언넴소스; adapted to this script's Config API)
+-- The source uses separate attack/hide windows. This port preserves the timing/state
+-- transitions without importing its unavailable obfuscated controller dependencies.
 local _voidConn = nil
 local _voidCamBound = false
+local _voidFlip = false
+local _voidLastTick = 0
+local _voidSavedCam = nil
 
 local function _unbindVoidCam()
-	_voidCamBound = false
-	pcall(function()
-		RunService:UnbindFromRenderStep("_riv_vs_cam")
-	end)
+    _voidCamBound = false
+    pcall(function() RunService:UnbindFromRenderStep("_riv_vs_cam") end)
 end
 
 local function _applyVoidSpamAndCamLock()
-	if _voidConn then
-		_voidConn:Disconnect()
-		_voidConn = nil
-	end
-	_unbindVoidCam()
+    if _voidConn then _voidConn:Disconnect(); _voidConn = nil end
+    _unbindVoidCam()
+    _voidFlip = false
+    _voidSavedCam = nil
+    if Config.Ragebot.VoidSpam ~= true then return end
 
-	local needVoid = Config.Ragebot.VoidSpam == true
-	local needCamLock = needVoid and (Config.Ragebot.CamLock ~= false)
-	if not needVoid then
-		return
-	end
+    local delayWindow = math.max(0.05, tonumber(Config.Ragebot.VoidSpamDelay) or 0.05)
+    local attackWindow = math.max(0.05, tonumber(Config.Ragebot.VoidSpamAttack) or 0.10)
+    _voidLastTick = os.clock() + attackWindow
 
-	local savedCam = nil
-	if needCamLock then
-		_voidCamBound = true
-		RunService:BindToRenderStep("_riv_vs_cam", Enum.RenderPriority.Camera.Value + 1, function()
-			Camera = Workspace.CurrentCamera
-			if savedCam and Camera and Config.Ragebot.VoidSpam and Config.Ragebot.CamLock then
-				Camera.CFrame = savedCam
-			end
-		end)
-	end
+    if Config.Ragebot.CamLock ~= false then
+        _voidCamBound = true
+        RunService:BindToRenderStep("_riv_vs_cam", Enum.RenderPriority.Camera.Value + 1, function()
+            Camera = Workspace.CurrentCamera
+            if _voidSavedCam and Camera and Config.Ragebot.VoidSpam and Config.Ragebot.CamLock then
+                Camera.CFrame = _voidSavedCam
+            end
+        end)
+    end
 
-	local baseX, baseZ = nil, nil
-	_voidConn = RunService.Heartbeat:Connect(function()
-		if not Config.Ragebot.VoidSpam then
-			return
-		end
-		Camera = Workspace.CurrentCamera
-		local char = LocalPlayer.Character
-		local hrp = char and char:FindFirstChild("HumanoidRootPart")
-		if not hrp then return end
+    _voidConn = RunService.Heartbeat:Connect(function()
+        if not Config.Ragebot.VoidSpam then return end
+        Camera = Workspace.CurrentCamera
+        if Config.Ragebot.CamLock and Camera then _voidSavedCam = Camera.CFrame end
 
-		if not baseX then
-			baseX = hrp.Position.X
-			baseZ = hrp.Position.Z
-		end
+        local now = os.clock()
+        if now >= _voidLastTick then
+            _voidFlip = not _voidFlip
+            _voidLastTick = now + (_voidFlip and delayWindow or attackWindow)
+        end
 
-		if Config.Ragebot.CamLock and Camera then
-			savedCam = Camera.CFrame
-		end
-		local xz = Config.Ragebot.VoidXZ or 30
-		local y = Config.Ragebot.VoidY or -100
-		local randX = baseX + math.random(-xz, xz)
-		local randZ = baseZ + math.random(-xz, xz)
-		hrp.CFrame = CFrame.new(randX, y, randZ)
-	end)
+        -- Hide phase uses the existing configurable void position; attack phase returns
+        -- control to the normal Ragebot attack loop. No unavailable source globals are used.
+        local char = LocalPlayer.Character
+        local hrp = char and char:FindFirstChild("HumanoidRootPart")
+        if not hrp then return end
+        if _voidFlip then
+            local xz = tonumber(Config.Ragebot.VoidXZ) or 30
+            local y = tonumber(Config.Ragebot.VoidY) or -100
+            local base = hrp.Position
+            hrp.CFrame = CFrame.new(base.X + math.random(-xz, xz), y, base.Z + math.random(-xz, xz))
+        end
+    end)
 end
 
 local function setVoidSpam(enabled)
-	Config.Ragebot.VoidSpam = enabled == true
-	_applyVoidSpamAndCamLock()
+    Config.Ragebot.VoidSpam = enabled == true
+    _applyVoidSpamAndCamLock()
 end
 
 local function setVoidCamLock(enabled)
-	Config.Ragebot.CamLock = enabled == true
-	_applyVoidSpamAndCamLock()
+    Config.Ragebot.CamLock = enabled == true
+    _applyVoidSpamAndCamLock()
 end
 
 -- Ragebot Head-Hit Loop (With Deep Immunity Check)
