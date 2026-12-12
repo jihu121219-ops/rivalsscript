@@ -165,13 +165,14 @@ screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 screenGui.DisplayOrder = 200
 screenGui.Parent = playerGui
 
-local blocker = Instance.new("TextButton")
+-- Touch-safe blocker: only active when menu is open and behind root
+local blocker = Instance.new("Frame")
+blocker.Name = "MenuBlocker"
 blocker.Size = UDim2.fromScale(1, 1)
-blocker.BackgroundColor3 = Color3.new(0, 0, 0)
 blocker.BackgroundTransparency = 1
-blocker.Text = ""
-blocker.AutoButtonColor = false
-blocker.Modal = false
+blocker.BorderSizePixel = 0
+blocker.Active = false
+blocker.Visible = false
 blocker.ZIndex = 10
 blocker.Parent = screenGui
 
@@ -1008,7 +1009,7 @@ topLine.Size = UDim2.new(1, 0, 0, 1)
 topLine.Position = UDim2.new(0, 0, 1, -1)
 topLine.BackgroundColor3 = C.border
 topLine.BorderSizePixel = 0
-topBar.Parent = topBar
+topLine.Parent = topBar
 
 makeLogo(topBar, 32, 26)
 
@@ -1245,15 +1246,15 @@ local dragTarget, dragStartMouse, dragStartPos = nil, nil, nil
 
 track(UserInputService.InputChanged:Connect(function(input)
 	local t = input.UserInputType
-	if t == Enum.UserInputType.MouseMovement or t == Enum.UserInputType.Touch then
-		if activeSlider then activeSlider(input.Position.X) end
-		if dragTarget then
-			local d = input.Position - dragStartMouse
-			dragTarget.Position = UDim2.new(
-				dragStartPos.X.Scale, dragStartPos.X.Offset + d.X,
-				dragStartPos.Y.Scale, dragStartPos.Y.Offset + d.Y
-			)
-		end
+	if activeSlider and (t == Enum.UserInputType.MouseMovement or t == Enum.UserInputType.Touch) then
+		activeSlider(input.Position.X)
+	end
+	if dragTarget and (t == Enum.UserInputType.MouseMovement or t == Enum.UserInputType.Touch) then
+		local d = input.Position - dragStartMouse
+		dragTarget.Position = UDim2.new(
+			dragStartPos.X.Scale, dragStartPos.X.Offset + d.X,
+			dragStartPos.Y.Scale, dragStartPos.Y.Offset + d.Y
+		)
 	end
 end))
 
@@ -1407,16 +1408,22 @@ local function setMenuOpen(open)
 	if stage ~= "menu" then return end
 	menuOpen = open
 	if open then
-		root.Visible = true
 		blocker.Visible = true
+		blocker.Active = true
+		root.Visible = true
 		tw(root, 0.35, {GroupTransparency = 0})
 		tw(rootScale, 0.4, {Scale = responsiveScale}, Enum.EasingStyle.Back)
 	else
+		blocker.Active = false
 		blocker.Visible = false
 		local t = tw(root, 0.22, {GroupTransparency = 1}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		tw(rootScale, 0.22, {Scale = responsiveScale * 0.94}, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
 		t.Completed:Connect(function()
-			if not menuOpen then root.Visible = false end
+			if not menuOpen then
+				root.Visible = false
+				blocker.Active = false
+				blocker.Visible = false
+			end
 		end)
 	end
 end
@@ -1443,6 +1450,7 @@ mobileToggle.TextColor3 = C.white
 mobileToggle.TextSize = 22
 mobileToggle.Font = Enum.Font.GothamBlack
 mobileToggle.AutoButtonColor = false
+mobileToggle.Active = true
 mobileToggle.ZIndex = 100
 mobileToggle.Parent = screenGui
 corner(mobileToggle, 16)
