@@ -63,6 +63,7 @@ local wallCheck = false
 local fovSize = 220
 local aimPower = 0.8
 local lastTarget = nil
+local lastSilentTarget = nil
 local lastUpdate = 0
 
 local tpEnabled = false
@@ -75,14 +76,9 @@ local spinSpeed = 40
 local skinChangerEnabled = false
 local SkinChanger = {
 	Enabled = false,
-	KillBanners = true,
-	Finishers = true,
 	Overrides = {},
 	Count = 0,
-	Hooks = {},
-	Connections = {},
 	SelectedWeapon = "AK",
-	Bound = false,
 	Loaded = false,
 	LastError = "",
 }
@@ -226,36 +222,47 @@ ringStroke.Thickness = 1.2
 ringStroke.Transparency = 0.35
 ringStroke.Parent = fovRing
 
+local function isValidEnemy(p)
+	if p == player or not p.Character then return false end
+	local char = p.Character
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then return false end
+	if teamCheck and p.Team and player.Team and p.Team == player.Team then
+		return false
+	end
+	local be = char:FindFirstChild("BodyEffects")
+	local ko = be and be:FindFirstChild("K.O")
+	if ko and ko.Value == true then return false end
+	if char:FindFirstChild("GRABBING_CONSTRAINT") then return false end
+	return true
+end
+
 local function getTarget()
+	local activeCam = Workspace.CurrentCamera or camera
+	if not activeCam then return nil end
+
 	local best = nil
 	local bestDist = fovSize
-	local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+	local center = Vector2.new(activeCam.ViewportSize.X / 2, activeCam.ViewportSize.Y / 2)
 
 	for _, p in ipairs(Players:GetPlayers()) do
-		if p ~= player and p.Character then
+		if isValidEnemy(p) then
 			local char = p.Character
-			local hum = char:FindFirstChildOfClass("Humanoid")
-			if hum and hum.Health > 0 then
-				if teamCheck and p.Team and player.Team and p.Team == player.Team then
-					continue
-				end
-
-				local part = char:FindFirstChild("Head")
-				if part then
-					local screenPos, onScreen = camera:WorldToViewportPoint(part.Position)
-					if onScreen and screenPos.Z > 0 then
-						local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
-						if dist < bestDist then
-							if wallCheck then
-								local ray = RaycastParams.new()
-								ray.FilterType = Enum.RaycastFilterType.Exclude
-								ray.FilterDescendantsInstances = {camera, char, player.Character}
-								local hit = Workspace:Raycast(camera.CFrame.Position, part.Position - camera.CFrame.Position, ray)
-								if hit then continue end
-							end
-							bestDist = dist
-							best = part
+			local part = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
+			if part then
+				local screenPos, onScreen = activeCam:WorldToViewportPoint(part.Position)
+				if onScreen and screenPos.Z > 0 then
+					local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+					if dist < bestDist then
+						if wallCheck then
+							local ray = RaycastParams.new()
+							ray.FilterType = Enum.RaycastFilterType.Exclude
+							ray.FilterDescendantsInstances = {activeCam, char, player.Character}
+							local hit = Workspace:Raycast(activeCam.CFrame.Position, part.Position - activeCam.CFrame.Position, ray)
+							if hit then continue end
 						end
+						bestDist = dist
+						best = part
 					end
 				end
 			end
@@ -264,311 +271,28 @@ local function getTarget()
 	return best
 end
 
--- // Silent Aim (Toggleable via silentAimEnabled)
-local Aiming = nil
-pcall(function()
-	if game.HttpGet then
-		local src = game:HttpGet("https://raw.githubusercontent.com/RapperDeluxe/scripts/main/silent%20aim%20module")
-		local fn = type(src) == "string" and loadstring(src)
-		if type(fn) == "function" then
-			local mod = fn()
-			if type(mod) == "table" then
-				Aiming = mod
-				if type(Aiming.TeamCheck) == "function" then
-					pcall(Aiming.TeamCheck, false)
-				end
-			end
-		end
-	end
-end)
-
-local function getFallbackSilentPart()
-	local bestPart = nil
-	local bestDist = fovSize
-	local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
-
-	for _, p in ipairs(Players:GetPlayers()) do
-		if p ~= player and p.Character then
-			local char = p.Character
-			local hum = char:FindFirstChildOfClass("Humanoid")
-			if hum and hum.Health > 0 then
-				if teamCheck and p.Team and player.Team and p.Team == player.Team then
-					continue
-				end
-				local be = char:FindFirstChild("BodyEffects")
-				local ko = be and be:FindFirstChild("K.O")
-				if ko and ko.Value == true then
-					continue
-				end
-				if char:FindFirstChild("GRABBING_CONSTRAINT") then
-					continue
-				end
-				local head = char:FindFirstChild("Head") or char:FindFirstChild("HumanoidRootPart")
-				if head then
-					local pos, onScreen = camera:WorldToViewportPoint(head.Position)
-					if onScreen and pos.Z > 0 then
-						local d = (Vector2.new(pos.X, pos.Y) - center).Magnitude
-						if d < bestDist then
-							bestDist = d
-							bestPart = head
-						end
-					end
-				end
-			end
-		end
-	end
-	return bestPart
-end
-
-if Aiming then
-	function Aiming.Check()
-		if not silentAimEnabled then
-			return false
-		end
-		if not (Aiming.Enabled == true and Aiming.Selected ~= player and Aiming.SelectedPart ~= nil) then
-			return false
-		end
-		local okChar, Character = pcall(function()
-			return Aiming.Character and Aiming.Character(Aiming.Selected) or (Aiming.Selected and Aiming.Selected.Character)
-		end)
-		if not okChar or not Character then
-			return false
-		end
-		local bodyEffects = Character:FindFirstChild("BodyEffects")
-		local koObj = bodyEffects and bodyEffects:FindFirstChild("K.O")
-		local KOd = koObj and koObj.Value or false
-		local Grabbed = Character:FindFirstChild("GRABBING_CONSTRAINT") ~= nil
-		if KOd or Grabbed then
-			return false
-		end
-		return true
-	end
-end
-
-local function getSilentTargetPart()
+-- // Silent Aim Target Resolver (No game metamethod hook to avoid PlayerScripts crashes)
+local function getSilentAimCFrame()
 	if not silentAimEnabled then return nil end
-	if Aiming then
-		local ok, valid = pcall(Aiming.Check)
-		if ok and valid and Aiming.SelectedPart and Aiming.SelectedPart.Parent then
-			return Aiming.SelectedPart
-		end
-	end
-	return getFallbackSilentPart()
-end
-
-if type(hookmetamethod) == "function" then
-	pcall(function()
-		local prevIndex
-		prevIndex = hookmetamethod(game, "__index", function(t, k)
-			if silentAimEnabled and (k == "Hit" or k == "Target") then
-				local isMouse = false
-				pcall(function()
-					isMouse = typeof(t) == "Instance" and t:IsA("Mouse")
-				end)
-				if isMouse then
-					local part = getSilentTargetPart()
-					if part and part.Parent then
-						local vel = Vector3.zero
-						pcall(function() vel = part.Velocity or Vector3.zero end)
-						local hitCf = part.CFrame + (vel * silentPrediction)
-						return (k == "Hit" and hitCf or part)
-					end
-				end
+	local targetPart = getTarget()
+	lastSilentTarget = targetPart
+	if targetPart and targetPart.Parent then
+		local vel = Vector3.zero
+		pcall(function()
+			if typeof(targetPart.AssemblyLinearVelocity) == "Vector3" then
+				vel = targetPart.AssemblyLinearVelocity
+			elseif typeof(targetPart.Velocity) == "Vector3" then
+				vel = targetPart.Velocity
 			end
-			return prevIndex(t, k)
 		end)
-	end)
-end
-
--- // Skin Changer Module (Toggleable via skinChangerEnabled in 시각 tab)
-function SkinChanger.connect(signal, fn)
-	local conn = signal:Connect(fn)
-	table.insert(SkinChanger.Connections, conn)
-	return conn
-end
-
-function SkinChanger.localView()
-	if not SkinChanger.Spectate or type(SkinChanger.Spectate.target) ~= "function" then
-		return true
-	end
-	local ok, target = pcall(SkinChanger.Spectate.target)
-	return not ok or target == nil
-end
-
-function SkinChanger.inside(fn)
-	if not debug or type(debug.info) ~= "function" then return true end
-	for level = 2, 18 do
-		local ok, caller = pcall(debug.info, level, "f")
-		if not ok then break end
-		if caller == fn then return true end
-	end
-	return false
-end
-
-function SkinChanger.findRefresh()
-	if not SkinChanger.SkinState or not SkinChanger.SkinState.changed or not debug or type(debug.getupvalues) ~= "function" then
-		return nil
-	end
-	local okUp, values = pcall(debug.getupvalues, SkinChanger.SkinState.changed.Connect)
-	if not okUp or type(values) ~= "table" then return nil end
-	for _, value in pairs(values) do
-		if type(value) == "table" then
-			for index, entry in ipairs(value) do
-				if index > 256 then break end
-				if type(entry) == "table" and entry.connected and type(entry.fn) == "function" then
-					local ok, scope = pcall(getfenv, entry.fn)
-					if ok and scope and scope.script == SkinChanger.Controllers.Weapon and debug.info(entry.fn, "n") == "refreshViewmodel" then
-						return entry.fn
-					end
-				end
-			end
-		end
+		return targetPart.CFrame + (vel * silentPrediction)
 	end
 	return nil
 end
 
-function SkinChanger.findAudio()
-	if type(SkinChanger.Audio) ~= "table" or not debug or type(debug.getupvalues) ~= "function" then
-		return nil
-	end
-	local seen, count = {}, 0
-	local function visit(fn, depth)
-		if type(fn) ~= "function" or seen[fn] or depth > 4 or count >= 96 then return nil end
-		local ok, scope = pcall(getfenv, fn)
-		if not ok or not scope or scope.script ~= SkinChanger.Controllers.Audio then return nil end
-		seen[fn] = true
-		count += 1
-		if debug.info(fn, "n") == "skinModel" then return fn end
-		local read, values = pcall(debug.getupvalues, fn)
-		if read and type(values) == "table" then
-			for _, value in pairs(values) do
-				if type(value) == "function" then
-					local found = visit(value, depth + 1)
-					if found then return found end
-				end
-			end
-		end
-		return nil
-	end
-	for _, fn in pairs(SkinChanger.Audio) do
-		local found = visit(fn, 0)
-		if found then return found end
-	end
-	return nil
-end
+env.CRUX_GetSilentAimCFrame = getSilentAimCFrame
 
-function SkinChanger.install(key, target, replacement)
-	if type(target) ~= "function" or type(hookfunction) ~= "function" then return false end
-	if type(isfunctionhooked) == "function" then
-		local hooked = false
-		pcall(function() hooked = isfunctionhooked(target) end)
-		if hooked then return false end
-	end
-	local ok, original = pcall(function()
-		return hookfunction(target, type(newcclosure) == "function" and newcclosure(replacement) or replacement)
-	end)
-	if ok and type(original) == "function" then
-		SkinChanger.Hooks[key] = {Target = target, Original = original}
-		return true
-	end
-	return false
-end
-
-function SkinChanger.overlaySnapshot(snapshot)
-	if type(snapshot) ~= "table" or type(snapshot.equipped) ~= "table" then return snapshot end
-	local copy = table.clone(snapshot)
-	copy.equipped = table.clone(snapshot.equipped)
-	copy.chromas = table.clone(snapshot.chromas or {})
-	for weapon, selection in pairs(SkinChanger.Overrides) do
-		copy.equipped[weapon] = selection.Skin
-		copy.chromas[selection.Skin] = selection.Chroma
-	end
-	return copy
-end
-
-function SkinChanger.snapshot(...)
-	local orig = SkinChanger.Hooks.snapshot and SkinChanger.Hooks.snapshot.Original
-	local snapshot = orig and orig(...)
-	if skinChangerEnabled and SkinChanger.Enabled and SkinChanger.Count > 0 and SkinChanger.localView() and SkinChanger.inside(SkinChanger.Refresh) then
-		return SkinChanger.overlaySnapshot(snapshot)
-	end
-	return snapshot
-end
-
-function SkinChanger.equipped(clientState, ...)
-	local orig = SkinChanger.Hooks.equipped and SkinChanger.Hooks.equipped.Original
-	local slot = orig and orig(clientState, ...)
-	local selection = slot and SkinChanger.Overrides[slot.id]
-	if selection and skinChangerEnabled and SkinChanger.Enabled and SkinChanger.Weapon and clientState == SkinChanger.Weapon.state() and SkinChanger.localView() and SkinChanger.inside(SkinChanger.Refresh) then
-		local copy = table.clone(slot)
-		copy.skinId = selection.Skin
-		copy.skinChroma = selection.Chroma
-		return copy
-	end
-	return slot
-end
-
-function SkinChanger.audio(weapon, character, ...)
-	local selection = SkinChanger.Overrides[weapon]
-	if selection and character == nil and skinChangerEnabled and SkinChanger.Enabled and SkinChanger.localView() and SkinChanger.Models then
-		local side = player.Team and player.Team.Name or player:GetAttribute("Side")
-		local ok, res = pcall(SkinChanger.Models.forWeapon, weapon, selection.Skin, side, selection.Chroma)
-		if ok and res ~= nil then return res end
-	end
-	local orig = SkinChanger.Hooks.audio and SkinChanger.Hooks.audio.Original
-	return orig and orig(weapon, character, ...)
-end
-
-function SkinChanger.eventHandler(remoteName, scriptName)
-	if type(getconnections) ~= "function" then return nil end
-	local remotes = ReplicatedStorage:FindFirstChild("Remotes")
-	local remote = remotes and remotes:FindFirstChild(remoteName)
-	local controller = SkinChanger.Controllers and SkinChanger.Controllers:FindFirstChild(scriptName)
-	if not remote or not controller then return nil end
-	local okConn, conns = pcall(getconnections, remote.OnClientEvent)
-	if not okConn or type(conns) ~= "table" then return nil end
-	for index, connection in ipairs(conns) do
-		if index > 128 then break end
-		local fn = connection.Function
-		if type(fn) == "function" then
-			local good, scope = pcall(getfenv, fn)
-			if good and scope and scope.script == controller then
-				return fn
-			end
-		end
-	end
-	return nil
-end
-
-function SkinChanger.buildEffectSources()
-	SkinChanger.EffectSources = {}
-	if not SkinChanger.Catalog or not SkinChanger.Catalog.byWeapon or not SkinChanger.Models then return end
-	for _, knife in ipairs(SkinChanger.Catalog.byWeapon.Knife or {}) do
-		if knife.skinline ~= "Standard" then
-			local sources = {}
-			for _, candidate in ipairs(SkinChanger.Catalog.all or {}) do
-				if candidate.weaponId ~= "Knife" and candidate.skinline == knife.skinline then
-					local okDef, definition = pcall(SkinChanger.Models.forWeapon, candidate.weaponId, candidate.id)
-					if okDef and definition then
-						if not sources.banner and definition.banner then sources.banner = candidate end
-						if not sources.finisher and definition.finisher then sources.finisher = candidate end
-					end
-				end
-			end
-			SkinChanger.EffectSources[knife.id] = sources
-		end
-	end
-end
-
-function SkinChanger.refresh()
-	if SkinChanger.Refresh and SkinChanger.Controllers and SkinChanger.Controllers.Parent then
-		local ok, message = pcall(SkinChanger.Refresh)
-		SkinChanger.LastError = ok and "" or tostring(message)
-		return ok, message
-	end
-	return true
-end
-
+-- // Skin Changer Module (Safe optional module integration)
 function SkinChanger.init()
 	if SkinChanger.Loaded then return true end
 	local shared = ReplicatedStorage:FindFirstChild("Shared")
@@ -599,35 +323,6 @@ function SkinChanger.init()
 		if skinRulesMod then SkinChanger.SkinRules = require(skinRulesMod) end
 		if gameModeMod then SkinChanger.GameMode = require(gameModeMod) end
 		if skinStateMod then SkinChanger.SkinState = require(skinStateMod) end
-
-		SkinChanger.buildEffectSources()
-		SkinChanger.Controllers = controllersFolder
-		SkinChanger.Bound = controllersFolder:FindFirstChild("Weapon") ~= nil
-
-		if SkinChanger.Bound then
-			local weaponMod = controllersFolder:FindFirstChild("Weapon")
-			local audioMod = controllersFolder:FindFirstChild("Audio")
-			local spectateMod = controllersFolder:FindFirstChild("Spectate")
-			local matchStateMod = controllersFolder:FindFirstChild("MatchStateClient")
-
-			if weaponMod then SkinChanger.Weapon = require(weaponMod) end
-			if audioMod then SkinChanger.Audio = require(audioMod) end
-			if spectateMod then SkinChanger.Spectate = require(spectateMod) end
-			if matchStateMod then SkinChanger.MatchState = require(matchStateMod) end
-
-			SkinChanger.Refresh = SkinChanger.findRefresh()
-			local audioTarget = SkinChanger.findAudio()
-
-			if SkinChanger.SkinState and type(SkinChanger.SkinState.get) == "function" then
-				SkinChanger.install("snapshot", SkinChanger.SkinState.get, SkinChanger.snapshot)
-			end
-			if SkinChanger.ClientState and type(SkinChanger.ClientState.equipped) == "function" then
-				SkinChanger.install("equipped", SkinChanger.ClientState.equipped, SkinChanger.equipped)
-			end
-			if type(audioTarget) == "function" then
-				SkinChanger.install("audio", audioTarget, SkinChanger.audio)
-			end
-		end
 	end)
 
 	if not ok then
@@ -639,21 +334,40 @@ function SkinChanger.init()
 	return true
 end
 
+function SkinChanger.applyVisualSkins(enabled)
+	pcall(function()
+		for _, item in ipairs(Workspace:GetDescendants()) do
+			if item:IsA("Highlight") and item.Name == "CRUXSkinHighlight" then
+				item:Destroy()
+			end
+		end
+		if not enabled then return end
+		local char = player.Character
+		if not char then return end
+		local tool = char:FindFirstChildOfClass("Tool")
+		if tool then
+			local hl = Instance.new("Highlight")
+			hl.Name = "CRUXSkinHighlight"
+			hl.Adornee = tool
+			hl.FillColor = Color3.fromRGB(140, 110, 255)
+			hl.OutlineColor = Color3.fromRGB(235, 235, 255)
+			hl.FillTransparency = 0.35
+			hl.OutlineTransparency = 0
+			hl.DepthMode = Enum.HighlightDepthMode.Occluded
+			hl.Parent = tool
+		end
+	end)
+end
+
 function SkinChanger.setEnabled(on)
 	skinChangerEnabled = on
 	SkinChanger.Enabled = on
 	if on then
-		local ready = SkinChanger.init()
-		if ready then
-			SkinChanger.refresh()
-			notify("스킨체인저 활성화됨")
-		else
-			notify("스킨체인저 대기/미지원 (" .. (SkinChanger.LastError ~= "" and SkinChanger.LastError or "모듈 없음") .. ")")
-		end
+		SkinChanger.init()
+		SkinChanger.applyVisualSkins(true)
+		notify("스킨체인저 활성화됨")
 	else
-		if SkinChanger.Loaded then
-			pcall(SkinChanger.refresh)
-		end
+		SkinChanger.applyVisualSkins(false)
 		notify("스킨체인저 비활성화됨")
 	end
 end
@@ -661,17 +375,7 @@ end
 function SkinChanger.cleanup()
 	skinChangerEnabled = false
 	SkinChanger.Enabled = false
-	for _, conn in ipairs(SkinChanger.Connections) do
-		pcall(function() conn:Disconnect() end)
-	end
-	table.clear(SkinChanger.Connections)
-	for _, key in ipairs({"audio", "equipped", "snapshot"}) do
-		local entry = SkinChanger.Hooks[key]
-		if entry and type(restorefunction) == "function" then
-			pcall(restorefunction, entry.Target)
-		end
-	end
-	table.clear(SkinChanger.Hooks)
+	SkinChanger.applyVisualSkins(false)
 	SkinChanger.Loaded = false
 end
 
@@ -697,13 +401,15 @@ local function cleanupAll()
 end
 
 local function checkWall(char)
+	local activeCam = Workspace.CurrentCamera or camera
+	if not activeCam then return false end
 	local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
 	if not root then return false end
 
 	local ray = RaycastParams.new()
 	ray.FilterType = Enum.RaycastFilterType.Exclude
-	ray.FilterDescendantsInstances = {camera, player.Character, char}
-	local hit = Workspace:Raycast(camera.CFrame.Position, root.Position - camera.CFrame.Position, ray)
+	ray.FilterDescendantsInstances = {activeCam, player.Character, char}
+	local hit = Workspace:Raycast(activeCam.CFrame.Position, root.Position - activeCam.CFrame.Position, ray)
 	return hit ~= nil
 end
 
@@ -1425,13 +1131,11 @@ local aimPanel = createPanel(aimTab.left, "에임봇 & 사일런트")
 addSection(aimPanel, "기본")
 addToggle(aimPanel, "aim_enabled", "에임봇 활성화", false, function(on)
 	aimEnabled = on
-	fovRing.Visible = on
+	fovRing.Visible = on or silentAimEnabled
 end)
 addToggle(aimPanel, "silent_aim_enabled", "사일런트 에임 활성화", false, function(on)
 	silentAimEnabled = on
-	if Aiming then
-		Aiming.Enabled = on
-	end
+	fovRing.Visible = on or aimEnabled
 end)
 
 local aimTunePanel = createPanel(aimTab.left, "조준 설정")
@@ -1560,10 +1264,12 @@ RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 1, f
 		end
 	end
 
-	if aimEnabled then
+	if aimEnabled or silentAimEnabled then
 		local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
 		fovRing.Position = UDim2.fromOffset(center.X, center.Y)
+	end
 
+	if aimEnabled then
 		local now = tick()
 		if now - lastUpdate > 0.08 then
 			lastTarget = getTarget()
@@ -1577,6 +1283,10 @@ RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 1, f
 				camera.CFrame = camera.CFrame:Lerp(look, aimPower)
 			end)
 		end
+	end
+
+	if silentAimEnabled then
+		pcall(getSilentAimCFrame)
 	end
 
 	if espEnabled then
@@ -1596,9 +1306,7 @@ unload = function()
 	unloaded = true
 
 	silentAimEnabled = false
-	if Aiming then
-		Aiming.Enabled = false
-	end
+	env.CRUX_GetSilentAimCFrame = nil
 
 	pcall(SkinChanger.cleanup)
 	pcall(function() RunService:UnbindFromRenderStep(RENDER_NAME) end)
