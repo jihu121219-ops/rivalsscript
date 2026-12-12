@@ -56,10 +56,17 @@ local C_SUB = Color3.fromRGB(190, 190, 198)
 local C_DIM = Color3.fromRGB(120, 120, 128)
 local C_OFF = Color3.fromRGB(62, 62, 70)
 
-local FULL_SIZE = UDim2.fromOffset(820, 520)
-local FULL_POS = UDim2.new(0.5, -410, 0.5, -260)
-local MINI_SIZE = UDim2.fromOffset(260, 42)
-local MINI_POS = UDim2.new(0.5, -130, 0, 24)
+local DEFAULT_W = 540
+local DEFAULT_H = 340
+local MIN_W = 420
+local MIN_H = 260
+local MAX_W = 920
+local MAX_H = 620
+
+local FULL_SIZE = UDim2.fromOffset(DEFAULT_W, DEFAULT_H)
+local FULL_POS = UDim2.new(0.5, -math.floor(DEFAULT_W / 2), 0.5, -math.floor(DEFAULT_H / 2))
+local MINI_SIZE = UDim2.fromOffset(220, 38)
+local MINI_POS = UDim2.new(0.5, -110, 0, 18)
 
 local function round(inst, radius)
 	local c = Instance.new("UICorner")
@@ -77,12 +84,12 @@ mainFrame.BorderSizePixel = 0
 mainFrame.ClipsDescendants = false
 mainFrame.ZIndex = 10
 mainFrame.Parent = screenGui
-round(mainFrame, 26)
+round(mainFrame, 20)
 
 -- ===== 드래그 영역 (창 위쪽) =====
 local dragBar = Instance.new("Frame")
 dragBar.Name = "DragBar"
-dragBar.Size = UDim2.new(1, 0, 0, 64)
+dragBar.Size = UDim2.new(1, 0, 0, 52)
 dragBar.BackgroundTransparency = 1
 dragBar.ZIndex = 11
 dragBar.Parent = mainFrame
@@ -90,72 +97,78 @@ dragBar.Parent = mainFrame
 -- ===== 왼쪽 사이드바 =====
 local sideBar = Instance.new("Frame")
 sideBar.Name = "SideBar"
-sideBar.Size = UDim2.new(0, 216, 1, -24)
-sideBar.Position = UDim2.fromOffset(12, 12)
+sideBar.Size = UDim2.new(0, 152, 1, -20)
+sideBar.Position = UDim2.fromOffset(10, 10)
 sideBar.BackgroundColor3 = C_SIDE
 sideBar.BorderSizePixel = 0
 sideBar.ZIndex = 20
 sideBar.Parent = mainFrame
-round(sideBar, 20)
+round(sideBar, 16)
 
 local logoArea = Instance.new("Frame")
 logoArea.Name = "LogoArea"
-logoArea.Size = UDim2.new(1, 0, 0, 104)
+logoArea.Size = UDim2.new(1, 0, 0, 74)
 logoArea.BackgroundTransparency = 1
 logoArea.ZIndex = 21
 logoArea.Parent = sideBar
 
 local logoMain = Instance.new("TextLabel")
 logoMain.Name = "LogoMain"
-logoMain.Size = UDim2.new(1, 0, 0, 56)
-logoMain.Position = UDim2.fromOffset(0, 18)
+logoMain.Size = UDim2.new(1, 0, 0, 38)
+logoMain.Position = UDim2.fromOffset(0, 12)
 logoMain.BackgroundTransparency = 1
 logoMain.Text = "OLLIE"
 logoMain.TextColor3 = Color3.fromRGB(255, 255, 255)
 logoMain.Font = Enum.Font.GothamBlack
-logoMain.TextSize = 44
+logoMain.TextSize = 28
 logoMain.ZIndex = 22
 logoMain.Parent = logoArea
 
 local logoSub = Instance.new("TextLabel")
 logoSub.Name = "LogoSub"
-logoSub.Size = UDim2.new(1, 0, 0, 16)
-logoSub.Position = UDim2.fromOffset(0, 70)
+logoSub.Size = UDim2.new(1, 0, 0, 14)
+logoSub.Position = UDim2.fromOffset(0, 48)
 logoSub.BackgroundTransparency = 1
 logoSub.Text = "B E N C H"
 logoSub.TextColor3 = C_SUB
 logoSub.Font = Enum.Font.GothamBold
-logoSub.TextSize = 12
+logoSub.TextSize = 10
 logoSub.ZIndex = 22
 logoSub.Parent = logoArea
 
-local navHolder = Instance.new("Frame")
+local navHolder = Instance.new("ScrollingFrame")
 navHolder.Name = "NavHolder"
-navHolder.Size = UDim2.new(1, 0, 1, -120)
-navHolder.Position = UDim2.fromOffset(0, 112)
+navHolder.Size = UDim2.new(1, 0, 1, -104)
+navHolder.Position = UDim2.fromOffset(0, 78)
 navHolder.BackgroundTransparency = 1
+navHolder.BorderSizePixel = 0
+navHolder.ScrollBarThickness = 2
+navHolder.ScrollBarImageColor3 = C_ACCENT
+navHolder.CanvasSize = UDim2.fromOffset(0, 0)
+navHolder.AutomaticCanvasSize = Enum.AutomaticSize.Y
 navHolder.ZIndex = 21
 navHolder.Parent = sideBar
 
 local navLayout = Instance.new("UIListLayout")
-navLayout.Padding = UDim.new(0, 6)
+navLayout.Padding = UDim.new(0, 4)
 navLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 navLayout.SortOrder = Enum.SortOrder.LayoutOrder
 navLayout.Parent = navHolder
 
 local navPadding = Instance.new("UIPadding")
-navPadding.PaddingLeft = UDim.new(0, 12)
-navPadding.PaddingRight = UDim.new(0, 12)
+navPadding.PaddingLeft = UDim.new(0, 8)
+navPadding.PaddingRight = UDim.new(0, 8)
+navPadding.PaddingBottom = UDim.new(0, 6)
 navPadding.Parent = navHolder
 
 local versionLabel = Instance.new("TextLabel")
-versionLabel.Size = UDim2.new(1, -24, 0, 18)
-versionLabel.Position = UDim2.new(0, 14, 1, -28)
+versionLabel.Size = UDim2.new(1, -20, 0, 16)
+versionLabel.Position = UDim2.new(0, 12, 1, -22)
 versionLabel.BackgroundTransparency = 1
 versionLabel.Text = "V1 03.17"
 versionLabel.TextColor3 = Color3.fromRGB(70, 70, 76)
 versionLabel.Font = Enum.Font.Gotham
-versionLabel.TextSize = 12
+versionLabel.TextSize = 11
 versionLabel.TextXAlignment = Enum.TextXAlignment.Left
 versionLabel.ZIndex = 22
 versionLabel.Parent = sideBar
@@ -163,8 +176,8 @@ versionLabel.Parent = sideBar
 -- ===== 오른쪽 콘텐츠 =====
 local contentContainer = Instance.new("Frame")
 contentContainer.Name = "ContentContainer"
-contentContainer.Size = UDim2.new(1, -240, 1, 0)
-contentContainer.Position = UDim2.fromOffset(240, 0)
+contentContainer.Size = UDim2.new(1, -170, 1, 0)
+contentContainer.Position = UDim2.fromOffset(170, 0)
 contentContainer.BackgroundTransparency = 1
 contentContainer.ZIndex = 20
 contentContainer.Parent = mainFrame
@@ -174,13 +187,13 @@ local pill = Instance.new("Frame")
 pill.Name = "TopPill"
 pill.AnchorPoint = Vector2.new(0.5, 0)
 pill.AutomaticSize = Enum.AutomaticSize.X
-pill.Size = UDim2.fromOffset(0, 50)
-pill.Position = UDim2.new(0.5, -20, 0, 14)
+pill.Size = UDim2.fromOffset(0, 38)
+pill.Position = UDim2.new(0.5, -34, 0, 10)
 pill.BackgroundColor3 = C_PILL
 pill.BorderSizePixel = 0
 pill.ZIndex = 30
 pill.Parent = contentContainer
-round(pill, 14)
+round(pill, 11)
 
 local pillLayout = Instance.new("UIListLayout")
 pillLayout.FillDirection = Enum.FillDirection.Horizontal
@@ -197,21 +210,21 @@ pillPadding.Parent = pill
 -- 최소화 / 닫기 버튼
 local winButtons = Instance.new("Frame")
 winButtons.Name = "WinButtons"
-winButtons.Size = UDim2.fromOffset(76, 30)
-winButtons.Position = UDim2.new(1, -92, 0, 16)
+winButtons.Size = UDim2.fromOffset(62, 26)
+winButtons.Position = UDim2.new(1, -72, 0, 14)
 winButtons.BackgroundTransparency = 1
 winButtons.ZIndex = 30
 winButtons.Parent = contentContainer
 
 local function makeWinButton(text, xPos)
 	local b = Instance.new("TextButton")
-	b.Size = UDim2.fromOffset(34, 30)
+	b.Size = UDim2.fromOffset(28, 26)
 	b.Position = UDim2.fromOffset(xPos, 0)
 	b.BackgroundColor3 = Color3.fromRGB(34, 34, 34)
 	b.Text = text
 	b.TextColor3 = Color3.fromRGB(255, 255, 255)
 	b.Font = Enum.Font.GothamBold
-	b.TextSize = 16
+	b.TextSize = 14
 	b.AutoButtonColor = true
 	b.ZIndex = 31
 	b.Parent = winButtons
@@ -220,15 +233,37 @@ local function makeWinButton(text, xPos)
 end
 
 local minBtn = makeWinButton("–", 0)
-local closeBtn = makeWinButton("X", 40)
+local closeBtn = makeWinButton("X", 32)
 
 local pageArea = Instance.new("Frame")
 pageArea.Name = "PageArea"
-pageArea.Size = UDim2.new(1, -48, 1, -104)
-pageArea.Position = UDim2.fromOffset(12, 84)
+pageArea.Size = UDim2.new(1, -24, 1, -68)
+pageArea.Position = UDim2.fromOffset(10, 56)
 pageArea.BackgroundTransparency = 1
 pageArea.ZIndex = 25
 pageArea.Parent = contentContainer
+
+-- ===== 오른쪽 아래 크기 조절 핸들 =====
+local resizeHandle = Instance.new("TextButton")
+resizeHandle.Name = "ResizeHandle"
+resizeHandle.AnchorPoint = Vector2.new(1, 1)
+resizeHandle.Size = UDim2.fromOffset(28, 28)
+resizeHandle.Position = UDim2.new(1, -4, 1, -4)
+resizeHandle.BackgroundColor3 = C_ROW
+resizeHandle.Text = "⤡"
+resizeHandle.TextColor3 = C_SUB
+resizeHandle.Font = Enum.Font.GothamBold
+resizeHandle.TextSize = 15
+resizeHandle.AutoButtonColor = false
+resizeHandle.ZIndex = 45
+resizeHandle.Parent = mainFrame
+round(resizeHandle, 8)
+
+local resizeStroke = Instance.new("UIStroke")
+resizeStroke.Color = C_ACCENT
+resizeStroke.Thickness = 1
+resizeStroke.Transparency = 0.45
+resizeStroke.Parent = resizeHandle
 
 -- 최소화 상태에서 보이는 작은 바
 local miniLabel = Instance.new("TextButton")
@@ -238,18 +273,33 @@ miniLabel.BackgroundTransparency = 1
 miniLabel.Text = "OLLIE BENCH"
 miniLabel.TextColor3 = C_SUB
 miniLabel.Font = Enum.Font.GothamBold
-miniLabel.TextSize = 14
+miniLabel.TextSize = 13
 miniLabel.Visible = false
 miniLabel.ZIndex = 40
 miniLabel.Parent = mainFrame
 
--- ===== 창 드래그 =====
+-- ===== 창 드래그 및 리사이즈 =====
 local dragging = false
+local resizing = false
 local dragStart = Vector3.zero
 local startPos = UDim2.new()
+local startSize = UDim2.fromOffset(DEFAULT_W, DEFAULT_H)
+local isMinimized = false
+
+local function clampWindowSize(w, h)
+	local cam = getCamera()
+	local maxW = MAX_W
+	local maxH = MAX_H
+	if cam then
+		maxW = math.min(MAX_W, math.max(MIN_W, cam.ViewportSize.X - 24))
+		maxH = math.min(MAX_H, math.max(MIN_H, cam.ViewportSize.Y - 36))
+	end
+	return math.clamp(w, MIN_W, maxW), math.clamp(h, MIN_H, maxH)
+end
 
 local function bindDrag(handle)
 	handle.InputBegan:Connect(function(input)
+		if resizing then return end
 		if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
 			dragging = true
 			dragStart = input.Position
@@ -268,15 +318,55 @@ bindDrag(dragBar)
 bindDrag(logoArea)
 bindDrag(miniLabel)
 
+resizeHandle.InputBegan:Connect(function(input)
+	if isMinimized then return end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		resizing = true
+		dragging = false
+		dragStart = input.Position
+		startSize = mainFrame.Size
+		TweenService:Create(resizeHandle, TweenInfo.new(0.12), {
+			BackgroundColor3 = C_ACCENT,
+			TextColor3 = Color3.fromRGB(255, 255, 255)
+		}):Play()
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+		dragging = false
+		if resizing then
+			resizing = false
+			TweenService:Create(resizeHandle, TweenInfo.new(0.12), {
+				BackgroundColor3 = C_ROW,
+				TextColor3 = C_SUB
+			}):Play()
+		end
+	end
+end)
+
 UserInputService.InputChanged:Connect(function(input)
-	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-		local delta = input.Position - dragStart
+	if input.UserInputType ~= Enum.UserInputType.MouseMovement and input.UserInputType ~= Enum.UserInputType.Touch then
+		return
+	end
+
+	local delta = input.Position - dragStart
+
+	if resizing and not isMinimized then
+		local nextW, nextH = clampWindowSize(startSize.X.Offset + delta.X, startSize.Y.Offset + delta.Y)
+		FULL_SIZE = UDim2.fromOffset(nextW, nextH)
+		mainFrame.Size = FULL_SIZE
+		FULL_POS = mainFrame.Position
+	elseif dragging then
 		mainFrame.Position = UDim2.new(
 			startPos.X.Scale,
 			startPos.X.Offset + delta.X,
 			startPos.Y.Scale,
 			startPos.Y.Offset + delta.Y
 		)
+		if not isMinimized then
+			FULL_POS = mainFrame.Position
+		end
 	end
 end)
 
@@ -290,65 +380,65 @@ local function addSection(text)
 	navOrder += 1
 	local lbl = Instance.new("TextLabel")
 	lbl.Name = text .. "_Section"
-	lbl.Size = UDim2.new(1, 0, 0, 22)
+	lbl.Size = UDim2.new(1, 0, 0, 18)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = text
 	lbl.TextColor3 = C_SUB
 	lbl.Font = Enum.Font.GothamMedium
-	lbl.TextSize = 12
+	lbl.TextSize = 11
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.LayoutOrder = navOrder
 	lbl.ZIndex = 22
 	lbl.Parent = navHolder
 
 	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 6)
-	pad.PaddingTop = UDim.new(0, 6)
+	pad.PaddingLeft = UDim.new(0, 4)
+	pad.PaddingTop = UDim.new(0, 4)
 	pad.Parent = lbl
 end
 
 local function makeCard(parent, xScale, xOffset, title, subtitle)
 	local card = Instance.new("Frame")
 	card.Name = title .. "_Card"
-	card.Size = UDim2.new(0.5, -8, 1, 0)
+	card.Size = UDim2.new(0.5, -6, 1, 0)
 	card.Position = UDim2.new(xScale, xOffset, 0, 0)
 	card.BackgroundColor3 = C_CARD
 	card.BorderSizePixel = 0
 	card.ZIndex = 30
 	card.Parent = parent
-	round(card, 14)
+	round(card, 12)
 
 	local t = Instance.new("TextLabel")
-	t.Size = UDim2.new(1, -36, 0, 24)
-	t.Position = UDim2.fromOffset(18, 14)
+	t.Size = UDim2.new(1, -24, 0, 20)
+	t.Position = UDim2.fromOffset(12, 10)
 	t.BackgroundTransparency = 1
 	t.Text = title
 	t.TextColor3 = C_TEXT
 	t.Font = Enum.Font.GothamBold
-	t.TextSize = 19
+	t.TextSize = 15
 	t.TextXAlignment = Enum.TextXAlignment.Left
 	t.ZIndex = 31
 	t.Parent = card
 
 	local s = Instance.new("TextLabel")
-	s.Size = UDim2.new(1, -36, 0, 16)
-	s.Position = UDim2.fromOffset(18, 40)
+	s.Size = UDim2.new(1, -24, 0, 14)
+	s.Position = UDim2.fromOffset(12, 30)
 	s.BackgroundTransparency = 1
 	s.Text = subtitle
 	s.TextColor3 = C_SUB
 	s.Font = Enum.Font.Gotham
-	s.TextSize = 12
+	s.TextSize = 10
 	s.TextXAlignment = Enum.TextXAlignment.Left
 	s.ZIndex = 31
 	s.Parent = card
 
 	local scroll = Instance.new("ScrollingFrame")
 	scroll.Name = "List"
-	scroll.Size = UDim2.new(1, 0, 1, -72)
-	scroll.Position = UDim2.fromOffset(0, 70)
+	scroll.Size = UDim2.new(1, 0, 1, -50)
+	scroll.Position = UDim2.fromOffset(0, 48)
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
-	scroll.ScrollBarThickness = 3
+	scroll.ScrollBarThickness = 2
 	scroll.ScrollBarImageColor3 = C_ACCENT
 	scroll.CanvasSize = UDim2.fromOffset(0, 0)
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
@@ -356,15 +446,15 @@ local function makeCard(parent, xScale, xOffset, title, subtitle)
 	scroll.Parent = card
 
 	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 8)
+	layout.Padding = UDim.new(0, 6)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = scroll
 
 	local pad = Instance.new("UIPadding")
-	pad.PaddingLeft = UDim.new(0, 12)
-	pad.PaddingRight = UDim.new(0, 14)
+	pad.PaddingLeft = UDim.new(0, 8)
+	pad.PaddingRight = UDim.new(0, 10)
 	pad.PaddingTop = UDim.new(0, 2)
-	pad.PaddingBottom = UDim.new(0, 10)
+	pad.PaddingBottom = UDim.new(0, 8)
 	pad.Parent = scroll
 
 	return scroll
@@ -379,7 +469,7 @@ local function createTab(name, leftTitle, leftSub, rightTitle, rightSub)
 
 	local btn = Instance.new("TextButton")
 	btn.Name = name .. "_Tab"
-	btn.Size = UDim2.new(1, 0, 0, 44)
+	btn.Size = UDim2.new(1, 0, 0, 34)
 	btn.BackgroundColor3 = C_NAV_ACTIVE
 	btn.BackgroundTransparency = isFirst and 0 or 1
 	btn.Text = ""
@@ -387,45 +477,45 @@ local function createTab(name, leftTitle, leftSub, rightTitle, rightSub)
 	btn.LayoutOrder = navOrder
 	btn.ZIndex = 30
 	btn.Parent = navHolder
-	round(btn, 10)
+	round(btn, 8)
 
 	local btnText = Instance.new("TextLabel")
 	btnText.Name = "Text"
-	btnText.Size = UDim2.new(1, -56, 1, 0)
-	btnText.Position = UDim2.fromOffset(52, 0)
+	btnText.Size = UDim2.new(1, -34, 1, 0)
+	btnText.Position = UDim2.fromOffset(30, 0)
 	btnText.BackgroundTransparency = 1
 	btnText.Text = name
 	btnText.TextColor3 = isFirst and C_ACCENT or C_SUB
 	btnText.Font = Enum.Font.GothamMedium
-	btnText.TextSize = 16
+	btnText.TextSize = 13
 	btnText.TextXAlignment = Enum.TextXAlignment.Left
 	btnText.ZIndex = 31
 	btnText.Parent = btn
 
 	local dot = Instance.new("Frame")
 	dot.Name = "Dot"
-	dot.Size = UDim2.fromOffset(10, 10)
-	dot.Position = UDim2.fromOffset(24, 17)
+	dot.Size = UDim2.fromOffset(8, 8)
+	dot.Position = UDim2.fromOffset(14, 13)
 	dot.BackgroundColor3 = isFirst and C_ACCENT or C_DIM
 	dot.BorderSizePixel = 0
 	dot.ZIndex = 31
 	dot.Parent = btn
-	round(dot, 3)
+	round(dot, 2)
 
 	local pillBtn = Instance.new("TextButton")
 	pillBtn.Name = name .. "_Pill"
-	pillBtn.Size = UDim2.fromOffset(128, 40)
+	pillBtn.Size = UDim2.fromOffset(86, 30)
 	pillBtn.BackgroundColor3 = C_ACCENT
 	pillBtn.BackgroundTransparency = isFirst and 0 or 1
 	pillBtn.Text = name
 	pillBtn.TextColor3 = isFirst and C_ACCENT_DARK or C_SUB
 	pillBtn.Font = Enum.Font.GothamBold
-	pillBtn.TextSize = 15
+	pillBtn.TextSize = 12
 	pillBtn.AutoButtonColor = false
 	pillBtn.LayoutOrder = navOrder
 	pillBtn.ZIndex = 31
 	pillBtn.Parent = pill
-	round(pillBtn, 11)
+	round(pillBtn, 8)
 
 	local page = Instance.new("Frame")
 	page.Name = name .. "_Page"
@@ -436,7 +526,7 @@ local function createTab(name, leftTitle, leftSub, rightTitle, rightSub)
 	page.Parent = pageArea
 
 	local left = makeCard(page, 0, 0, leftTitle, leftSub)
-	local right = makeCard(page, 0.5, 8, rightTitle, rightSub)
+	local right = makeCard(page, 0.5, 6, rightTitle, rightSub)
 
 	tabs[name] = { btn = btn, text = btnText, dot = dot }
 	pillBtns[name] = pillBtn
@@ -474,44 +564,44 @@ local function addToggle(page, labelText, defaultOn, callback)
 	local state = defaultOn or false
 
 	local holder = Instance.new("Frame")
-	holder.Size = UDim2.new(1, 0, 0, 46)
+	holder.Size = UDim2.new(1, 0, 0, 38)
 	holder.BackgroundColor3 = C_ROW
 	holder.BorderSizePixel = 0
 	holder.ZIndex = 35
 	holder.Parent = page
-	round(holder, 10)
+	round(holder, 8)
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -78, 1, 0)
-	lbl.Position = UDim2.fromOffset(14, 0)
+	lbl.Size = UDim2.new(1, -62, 1, 0)
+	lbl.Position = UDim2.fromOffset(10, 0)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = labelText
 	lbl.TextColor3 = C_TEXT
 	lbl.Font = Enum.Font.GothamMedium
-	lbl.TextSize = 13
+	lbl.TextSize = 11
 	lbl.TextWrapped = true
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.ZIndex = 36
 	lbl.Parent = holder
 
 	local toggleBtn = Instance.new("TextButton")
-	toggleBtn.Size = UDim2.fromOffset(46, 24)
-	toggleBtn.Position = UDim2.new(1, -58, 0.5, -12)
+	toggleBtn.Size = UDim2.fromOffset(40, 20)
+	toggleBtn.Position = UDim2.new(1, -48, 0.5, -10)
 	toggleBtn.BackgroundColor3 = state and C_ACCENT or C_OFF
 	toggleBtn.Text = ""
 	toggleBtn.AutoButtonColor = false
 	toggleBtn.ZIndex = 36
 	toggleBtn.Parent = holder
-	round(toggleBtn, 12)
+	round(toggleBtn, 10)
 
 	local knob = Instance.new("Frame")
-	knob.Size = UDim2.fromOffset(18, 18)
-	knob.Position = state and UDim2.fromOffset(25, 3) or UDim2.fromOffset(3, 3)
+	knob.Size = UDim2.fromOffset(14, 14)
+	knob.Position = state and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3)
 	knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
 	knob.BorderSizePixel = 0
 	knob.ZIndex = 37
 	knob.Parent = toggleBtn
-	round(knob, 9)
+	round(knob, 7)
 
 	toggleBtn.MouseButton1Click:Connect(function()
 		state = not state
@@ -519,7 +609,7 @@ local function addToggle(page, labelText, defaultOn, callback)
 			BackgroundColor3 = state and C_ACCENT or C_OFF
 		}):Play()
 		TweenService:Create(knob, TweenInfo.new(0.15), {
-			Position = state and UDim2.fromOffset(25, 3) or UDim2.fromOffset(3, 3)
+			Position = state and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3)
 		}):Play()
 		callback(state)
 	end)
@@ -527,34 +617,34 @@ end
 
 local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback)
 	local holder = Instance.new("Frame")
-	holder.Size = UDim2.new(1, 0, 0, 60)
+	holder.Size = UDim2.new(1, 0, 0, 48)
 	holder.BackgroundColor3 = C_ROW
 	holder.BorderSizePixel = 0
 	holder.ZIndex = 35
 	holder.Parent = page
-	round(holder, 10)
+	round(holder, 8)
 
 	local lbl = Instance.new("TextLabel")
-	lbl.Size = UDim2.new(1, -28, 0, 24)
-	lbl.Position = UDim2.fromOffset(14, 6)
+	lbl.Size = UDim2.new(1, -20, 0, 18)
+	lbl.Position = UDim2.fromOffset(10, 5)
 	lbl.BackgroundTransparency = 1
 	lbl.Text = labelText .. ": " .. tostring(defaultVal)
 	lbl.TextColor3 = C_TEXT
 	lbl.Font = Enum.Font.GothamMedium
-	lbl.TextSize = 13
+	lbl.TextSize = 11
 	lbl.TextXAlignment = Enum.TextXAlignment.Left
 	lbl.ZIndex = 36
 	lbl.Parent = holder
 
 	local track = Instance.new("TextButton")
-	track.Size = UDim2.new(1, -28, 0, 8)
-	track.Position = UDim2.fromOffset(14, 40)
+	track.Size = UDim2.new(1, -20, 0, 6)
+	track.Position = UDim2.fromOffset(10, 32)
 	track.BackgroundColor3 = C_OFF
 	track.Text = ""
 	track.AutoButtonColor = false
 	track.ZIndex = 36
 	track.Parent = holder
-	round(track, 4)
+	round(track, 3)
 
 	local fill = Instance.new("Frame")
 	local initRatio = math.clamp((defaultVal - minVal) / (maxVal - minVal), 0, 1)
@@ -563,7 +653,7 @@ local function addSlider(page, labelText, minVal, maxVal, defaultVal, callback)
 	fill.BorderSizePixel = 0
 	fill.ZIndex = 37
 	fill.Parent = track
-	round(fill, 4)
+	round(fill, 3)
 
 	local sliding = false
 	local function update(inputX)
@@ -604,7 +694,7 @@ local alwaysLock = true
 local teamCheckEnabled = false
 local wallCheckEnabled = false
 local targetHead = true
-local fovRadius = 260
+local fovRadius = 220
 local aimStrength = 0.65
 
 local fovCircle = Instance.new("Frame")
@@ -770,7 +860,7 @@ addToggle(aimbotPage.left, "아군 팀 체크", false, function(on)
 	teamCheckEnabled = on
 end)
 
-addSlider(aimbotPage.right, "조준 범위 (FOV)", 60, 500, 260, function(val)
+addSlider(aimbotPage.right, "조준 범위 (FOV)", 60, 500, 220, function(val)
 	fovRadius = val
 	fovCircle.Size = UDim2.fromOffset(fovRadius * 2, fovRadius * 2)
 end)
@@ -1139,7 +1229,7 @@ local function spawnSparkle(x, y, spread)
 end
 
 RunService.RenderStepped:Connect(function(dt)
-	if not uiVisible then
+	if not uiVisible or isMinimized then
 		return
 	end
 
@@ -1184,17 +1274,17 @@ toggleGui.Parent = playerGui
 
 local toggleBtn = Instance.new("TextButton")
 toggleBtn.Name = "OllieToggleBtn"
-toggleBtn.Size = UDim2.fromOffset(104, 38)
-toggleBtn.Position = UDim2.new(0, 18, 0.5, -19)
+toggleBtn.Size = UDim2.fromOffset(88, 34)
+toggleBtn.Position = UDim2.new(0, 12, 0.5, -17)
 toggleBtn.BackgroundColor3 = C_ACCENT
 toggleBtn.Text = "UI: ON"
 toggleBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 toggleBtn.Font = Enum.Font.GothamBold
-toggleBtn.TextSize = 14
+toggleBtn.TextSize = 13
 toggleBtn.AutoButtonColor = true
 toggleBtn.ZIndex = 10
 toggleBtn.Parent = toggleGui
-round(toggleBtn, 12)
+round(toggleBtn, 10)
 
 local toggleStroke = Instance.new("UIStroke")
 toggleStroke.Color = Color3.fromRGB(255, 255, 255)
@@ -1209,6 +1299,7 @@ local function setUiVisible(visible)
 
 	if not visible then
 		dragging = false
+		resizing = false
 		for _, child in ipairs(trailGui:GetChildren()) do
 			if child:IsA("Frame") then
 				child:Destroy()
@@ -1223,7 +1314,6 @@ local function setUiVisible(visible)
 	}):Play()
 end
 
--- 토글 버튼 드래그 및 탭 처리
 local toggleDragging = false
 local toggleDragStart = Vector3.zero
 local toggleStartPos = UDim2.new()
@@ -1239,7 +1329,7 @@ toggleBtn.InputBegan:Connect(function(input)
 end)
 
 UserInputService.InputChanged:Connect(function(input)
-	if toggleDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType.Touch) then
+	if toggleDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
 		local delta = input.Position - toggleDragStart
 		if delta.Magnitude > 8 then
 			toggleMoved = true
@@ -1264,12 +1354,12 @@ UserInputService.InputEnded:Connect(function(input)
 	end
 end)
 
-local isMinimized = false
-
 local function setMinimized(minimized)
 	isMinimized = minimized
+	resizing = false
 	sideBar.Visible = not minimized
 	contentContainer.Visible = not minimized
+	resizeHandle.Visible = not minimized
 	miniLabel.Visible = minimized
 	blindFrame.Visible = not minimized
 
