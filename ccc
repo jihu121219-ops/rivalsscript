@@ -17,6 +17,9 @@ local RENDER_NAME = "CRUXRenderStep"
 
 local env = (getgenv and getgenv()) or _G
 if env.__CRUXUnload then pcall(env.__CRUXUnload) end
+if env.FearlessSkins and type(env.FearlessSkins.Unload) == "function" then
+	pcall(env.FearlessSkins.Unload)
+end
 pcall(function() RunService:UnbindFromRenderStep(RENDER_NAME) end)
 for _, name in ipairs({GUI_NAME, GUI_NAME .. "_Esp"}) do
 	local old = playerGui:FindFirstChild(name)
@@ -72,16 +75,6 @@ local tpOriginal = nil
 
 local spinEnabled = false
 local spinSpeed = 40
-
-local skinChangerEnabled = false
-local SkinChanger = {
-	Enabled = false,
-	Overrides = {},
-	Count = 0,
-	SelectedWeapon = "AK",
-	Loaded = false,
-	LastError = "",
-}
 
 local connections = {}
 local function track(conn)
@@ -271,7 +264,7 @@ local function getTarget()
 	return best
 end
 
--- // Silent Aim Target Resolver (No game metamethod hook to avoid PlayerScripts crashes)
+-- // Silent Aim Target Resolver
 local function getSilentAimCFrame()
 	if not silentAimEnabled then return nil end
 	local targetPart = getTarget()
@@ -292,91 +285,326 @@ end
 
 env.CRUX_GetSilentAimCFrame = getSilentAimCFrame
 
--- // Skin Changer Module (Safe optional module integration)
-function SkinChanger.init()
-	if SkinChanger.Loaded then return true end
-	local shared = ReplicatedStorage:FindFirstChild("Shared")
-	local configFolder = shared and shared:FindFirstChild("Config")
-	local logicFolder = shared and shared:FindFirstChild("Logic")
-	local playerScripts = player:FindFirstChild("PlayerScripts")
-	local clientFolder = playerScripts and playerScripts:FindFirstChild("Client")
-	local controllersFolder = clientFolder and clientFolder:FindFirstChild("Controllers")
+-- // FearlessSkins All-Skin Changer (Toggleable in 시각 tab)
+local SkinChanger = {
+	Active = false,
+	State = nil,
+	OriginalGet = nil,
+	ReplacementGet = nil,
+	Selected = {},
+	Screen = nil,
+	Window = nil,
+	Connections = {},
+}
 
-	if not (configFolder and logicFolder and controllersFolder) then
-		SkinChanger.LastError = "현재 게임에 스킨 모듈이 없음"
+local SKIN_LABELS = {
+	AK = "Vandal",
+	Harpoon = "Operator",
+	Ranger = "Guardian",
+	Revolver = "Sheriff",
+	Scattergun = "Judge",
+	SilentSMG = "Spectre",
+}
+
+local function scConnect(signal, callback)
+	local conn = signal:Connect(callback)
+	table.insert(SkinChanger.Connections, conn)
+	return conn
+end
+
+local function scMake(class, parent, properties)
+	local instance = Instance.new(class)
+	for name, value in pairs(properties) do
+		instance[name] = value
+	end
+	if instance:IsA("GuiObject") then
+		instance.BorderSizePixel = 0
+	end
+	instance.Parent = parent
+	return instance
+end
+
+local function scButton(parent, text, properties)
+	local TEXT_COL = Color3.fromRGB(235, 235, 235)
+	properties.Text = text
+	properties.TextColor3 = TEXT_COL
+	properties.TextSize = 13
+	properties.Font = Enum.Font.GothamMedium
+	properties.AutoButtonColor = false
+	return scMake("TextButton", parent, properties)
+end
+
+function SkinChanger.refresh()
+	if SkinChanger.State and type(SkinChanger.State.get) == "function" and SkinChanger.State.changed then
+		pcall(function()
+			local snapshot = SkinChanger.State.get()
+			if snapshot then
+				SkinChanger.State.changed:Fire(snapshot)
+			end
+		end)
+	end
+end
+
+function SkinChanger.unload()
+	SkinChanger.Active = false
+	for _, conn in ipairs(SkinChanger.Connections) do
+		pcall(function() conn:Disconnect() end)
+	end
+	table.clear(SkinChanger.Connections)
+	if SkinChanger.Screen then
+		pcall(function() SkinChanger.Screen:Destroy() end)
+		SkinChanger.Screen = nil
+	end
+	SkinChanger.Window = nil
+	if SkinChanger.State and SkinChanger.OriginalGet and SkinChanger.State.get == SkinChanger.ReplacementGet then
+		pcall(function()
+			SkinChanger.State.get = SkinChanger.OriginalGet
+		end)
+		SkinChanger.refresh()
+	end
+	if env.FearlessSkins == SkinChanger then
+		env.FearlessSkins = nil
+	end
+end
+
+function SkinChanger.enable()
+	if SkinChanger.Active then
+		if SkinChanger.Window then
+			SkinChanger.Window.Visible = true
+		end
+		return true
+	end
+
+	local UNIVERSE = 10768266283
+	if game.GameId ~= UNIVERSE then
+		notify("올스킨: Fearless Contract 전용 기능이야")
 		return false
 	end
 
 	local ok, err = pcall(function()
-		local skinCatalogMod = configFolder:FindFirstChild("SkinCatalog")
-		local skinModelsMod = configFolder:FindFirstChild("SkinModels")
-		local weaponConfigMod = configFolder:FindFirstChild("WeaponConfig")
-		local clientWeaponStateMod = logicFolder:FindFirstChild("ClientWeaponState")
-		local skinRulesMod = logicFolder:FindFirstChild("SkinRules")
-		local gameModeMod = configFolder:FindFirstChild("GameMode")
-		local skinStateMod = controllersFolder:FindFirstChild("SkinState")
+		local shared = ReplicatedStorage:WaitForChild("Shared", 5)
+		local config = shared and shared:WaitForChild("Config", 5)
+		local catalogMod = config and config:WaitForChild("SkinCatalog", 5)
+		local modelsMod = config and config:WaitForChild("SkinModels", 5)
 
-		if skinCatalogMod then SkinChanger.Catalog = require(skinCatalogMod) end
-		if skinModelsMod then SkinChanger.Models = require(skinModelsMod) end
-		if weaponConfigMod then SkinChanger.WeaponConfig = require(weaponConfigMod) end
-		if clientWeaponStateMod then SkinChanger.ClientState = require(clientWeaponStateMod) end
-		if skinRulesMod then SkinChanger.SkinRules = require(skinRulesMod) end
-		if gameModeMod then SkinChanger.GameMode = require(gameModeMod) end
-		if skinStateMod then SkinChanger.SkinState = require(skinStateMod) end
+		local playerScripts = player:WaitForChild("PlayerScripts", 5)
+		local client = playerScripts and playerScripts:WaitForChild("Client", 5)
+		local controllers = client and client:WaitForChild("Controllers", 5)
+		local stateMod = controllers and controllers:WaitForChild("SkinState", 5)
+
+		assert(catalogMod and modelsMod and stateMod, "게임 스킨 모듈을 찾을 수 없어")
+
+		local catalog = require(catalogMod)
+		local models = require(modelsMod)
+		local state = require(stateMod)
+
+		assert(type(catalog.byId) == "table" and type(models.entries) == "table", "스킨 카탈로그 구조가 변경되었어")
+		assert(type(state.get) == "function" and type(state.changed) == "table" and type(state.changed.Fire) == "function", "스킨 상태 모듈이 변경되었어")
+
+		local weapons, byId = {}, {}
+		for _, entry in pairs(models.entries) do
+			local definition = catalog.byId[entry.skinId]
+			if definition and definition.weaponId == entry.weaponId then
+				local weapon = byId[entry.weaponId]
+				if not weapon then
+					local stdId = catalog.standardByWeapon and catalog.standardByWeapon[entry.weaponId]
+					local standard = stdId and catalog.byId[stdId]
+					weapon = {
+						id = entry.weaponId,
+						label = SKIN_LABELS[entry.weaponId] or entry.weaponId,
+						skins = { { name = "Default", image = standard and standard.iconAssetId or "" } },
+					}
+					byId[entry.weaponId] = weapon
+					table.insert(weapons, weapon)
+				end
+				table.insert(weapon.skins, {
+					id = entry.skinId,
+					name = definition.displayName,
+					image = definition.iconAssetId or "",
+				})
+			end
+		end
+
+		assert(#weapons > 0, "스킨 목록이 비어 있어")
+		table.sort(weapons, function(a, b)
+			return a.label < b.label
+		end)
+
+		SkinChanger.State = state
+		local original = state.get
+		SkinChanger.OriginalGet = original
+
+		local function replacement()
+			local snapshot = original()
+			if snapshot and snapshot.equipped and SkinChanger.Active then
+				for weaponId, skinId in pairs(SkinChanger.Selected) do
+					snapshot.equipped[weaponId] = skinId
+				end
+			end
+			return snapshot
+		end
+		SkinChanger.ReplacementGet = replacement
+
+		local BACK = Color3.fromRGB(18, 18, 20)
+		local PANEL = Color3.fromRGB(30, 30, 34)
+		local ACCENT = Color3.fromRGB(200, 50, 60)
+		local TEXT_COL = Color3.fromRGB(235, 235, 235)
+
+		local guiParent = (type(gethui) == "function" and gethui()) or playerGui
+		local screen = scMake("ScreenGui", guiParent, {
+			Name = "FearlessSkins",
+			ResetOnSpawn = false,
+			DisplayOrder = 1000,
+		})
+		SkinChanger.Screen = screen
+
+		local window = scButton(screen, "", {
+			Name = "Window",
+			BackgroundColor3 = BACK,
+			Position = UDim2.new(0.5, -280, 0.5, -180),
+			Size = UDim2.fromOffset(560, 360),
+			Modal = true,
+		})
+		SkinChanger.Window = window
+		scMake("UICorner", window, { CornerRadius = UDim.new(0, 6) })
+
+		local header = scMake("TextLabel", window, {
+			Active = true,
+			BackgroundTransparency = 1,
+			Font = Enum.Font.GothamBold,
+			Position = UDim2.fromOffset(12, 0),
+			Size = UDim2.new(1, -56, 0, 36),
+			Text = "Skin Changer (RightShift)",
+			TextColor3 = TEXT_COL,
+			TextSize = 15,
+			TextXAlignment = Enum.TextXAlignment.Left,
+		})
+
+		local close = scButton(window, "X", {
+			Name = "Close",
+			BackgroundTransparency = 1,
+			Position = UDim2.new(1, -36, 0, 0),
+			Size = UDim2.fromOffset(36, 36),
+		})
+
+		local function makeList(name, x, width)
+			return scMake("ScrollingFrame", window, {
+				Name = name,
+				AutomaticCanvasSize = Enum.AutomaticSize.Y,
+				BackgroundTransparency = 1,
+				CanvasSize = UDim2.new(),
+				Position = UDim2.fromOffset(x, 40),
+				ScrollBarThickness = 3,
+				Size = UDim2.new(0, width, 1, -50),
+			})
+		end
+
+		local weaponList = makeList("Weapons", 10, 120)
+		scMake("UIListLayout", weaponList, { Padding = UDim.new(0, 4) })
+
+		local skinList = makeList("Skins", 140, 410)
+		scMake("UIGridLayout", skinList, {
+			CellPadding = UDim2.fromOffset(6, 6),
+			CellSize = UDim2.fromOffset(130, 96),
+			SortOrder = Enum.SortOrder.LayoutOrder,
+		})
+
+		local tabs = {}
+		local function show(weapon)
+			for id, tab in pairs(tabs) do
+				tab.BackgroundColor3 = (id == weapon.id) and ACCENT or PANEL
+			end
+			for _, child in ipairs(skinList:GetChildren()) do
+				if child:IsA("GuiObject") then
+					child:Destroy()
+				end
+			end
+			skinList.CanvasPosition = Vector2.zero
+			local cards = {}
+			local function paint()
+				for skin, card in pairs(cards) do
+					card.BackgroundColor3 = (SkinChanger.Selected[weapon.id] == skin.id) and ACCENT or PANEL
+				end
+			end
+			for index, skin in ipairs(weapon.skins) do
+				local card = scButton(skinList, "", { Name = skin.name, LayoutOrder = index })
+				scMake("UICorner", card, { CornerRadius = UDim.new(0, 4) })
+				scMake("ImageLabel", card, {
+					BackgroundTransparency = 1,
+					Image = skin.image,
+					Position = UDim2.fromOffset(6, 4),
+					ScaleType = Enum.ScaleType.Fit,
+					Size = UDim2.new(1, -12, 1, -30),
+				})
+				scMake("TextLabel", card, {
+					BackgroundTransparency = 1,
+					Font = Enum.Font.Gotham,
+					Position = UDim2.new(0, 4, 1, -24),
+					Size = UDim2.new(1, -8, 0, 20),
+					Text = skin.name,
+					TextColor3 = TEXT_COL,
+					TextSize = 11,
+					TextTruncate = Enum.TextTruncate.AtEnd,
+				})
+				cards[skin] = card
+				card.MouseButton1Click:Connect(function()
+					SkinChanger.Selected[weapon.id] = skin.id
+					paint()
+					SkinChanger.refresh()
+				end)
+			end
+			paint()
+		end
+
+		for _, weapon in ipairs(weapons) do
+			local tab = scButton(weaponList, weapon.label, {
+				Name = weapon.label,
+				Size = UDim2.new(1, -6, 0, 26),
+			})
+			scMake("UICorner", tab, { CornerRadius = UDim.new(0, 4) })
+			tabs[weapon.id] = tab
+			scConnect(tab.MouseButton1Click, function()
+				show(weapon)
+			end)
+		end
+
+		local dragStart, windowStart
+		scConnect(header.InputBegan, function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragStart, windowStart = input.Position, window.Position
+			end
+		end)
+		scConnect(UserInputService.InputChanged, function(input)
+			if dragStart and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+				local moved = input.Position - dragStart
+				window.Position = windowStart + UDim2.fromOffset(moved.X, moved.Y)
+			end
+		end)
+		scConnect(UserInputService.InputEnded, function(input)
+			if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+				dragStart = nil
+			end
+		end)
+		scConnect(close.MouseButton1Click, function()
+			window.Visible = false
+		end)
+
+		SkinChanger.Active = true
+		SkinChanger.Unload = SkinChanger.unload
+		env.FearlessSkins = SkinChanger
+		state.get = replacement
+		show(weapons[1])
+		SkinChanger.refresh()
 	end)
 
 	if not ok then
-		SkinChanger.LastError = tostring(err)
+		SkinChanger.unload()
+		notify("올스킨 오류: " .. tostring(err))
 		return false
 	end
 
-	SkinChanger.Loaded = true
+	notify("올스킨(스킨체인저) 활성화됨")
 	return true
-end
-
-function SkinChanger.applyVisualSkins(enabled)
-	pcall(function()
-		for _, item in ipairs(Workspace:GetDescendants()) do
-			if item:IsA("Highlight") and item.Name == "CRUXSkinHighlight" then
-				item:Destroy()
-			end
-		end
-		if not enabled then return end
-		local char = player.Character
-		if not char then return end
-		local tool = char:FindFirstChildOfClass("Tool")
-		if tool then
-			local hl = Instance.new("Highlight")
-			hl.Name = "CRUXSkinHighlight"
-			hl.Adornee = tool
-			hl.FillColor = Color3.fromRGB(140, 110, 255)
-			hl.OutlineColor = Color3.fromRGB(235, 235, 255)
-			hl.FillTransparency = 0.35
-			hl.OutlineTransparency = 0
-			hl.DepthMode = Enum.HighlightDepthMode.Occluded
-			hl.Parent = tool
-		end
-	end)
-end
-
-function SkinChanger.setEnabled(on)
-	skinChangerEnabled = on
-	SkinChanger.Enabled = on
-	if on then
-		SkinChanger.init()
-		SkinChanger.applyVisualSkins(true)
-		notify("스킨체인저 활성화됨")
-	else
-		SkinChanger.applyVisualSkins(false)
-		notify("스킨체인저 비활성화됨")
-	end
-end
-
-function SkinChanger.cleanup()
-	skinChangerEnabled = false
-	SkinChanger.Enabled = false
-	SkinChanger.applyVisualSkins(false)
-	SkinChanger.Loaded = false
 end
 
 local espEnabled = false
@@ -1102,7 +1330,7 @@ mobileToggle.InputBegan:Connect(function(input)
 end)
 track(UserInputService.InputChanged:Connect(function(input)
 	if not toggleDragging then return end
-	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType.MouseMovement then
 		local delta = input.Position - toggleDragStart
 		if delta.Magnitude > 6 then toggleMoved = true end
 		mobileToggle.Position = UDim2.new(
@@ -1112,7 +1340,7 @@ track(UserInputService.InputChanged:Connect(function(input)
 	end
 end))
 track(UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType.MouseButton1 then
 		if toggleDragging then
 			toggleDragging = false
 			if not toggleMoved and stage == "menu" then
@@ -1164,9 +1392,22 @@ addToggle(visPanel, "esp_enabled", "ESP (모든 기능 통합)", false, function
 end)
 
 local skinPanel = createPanel(visTab.right, "스킨체인저")
-addSection(skinPanel, "스킨")
-addToggle(skinPanel, "skin_changer_enabled", "스킨체인저 활성화", false, function(on)
-	SkinChanger.setEnabled(on)
+addSection(skinPanel, "올스킨")
+addToggle(skinPanel, "skin_changer_enabled", "올스킨 (스킨체인저)", false, function(on)
+	if on then
+		SkinChanger.enable()
+	else
+		SkinChanger.unload()
+		notify("올스킨(스킨체인저) 비활성화됨")
+	end
+end)
+local toggleSkinWindowBtn = addButton(skinPanel, "스킨 창 열기/닫기")
+toggleSkinWindowBtn.MouseButton1Click:Connect(function()
+	if not SkinChanger.Active then
+		SkinChanger.enable()
+	elseif SkinChanger.Window then
+		SkinChanger.Window.Visible = not SkinChanger.Window.Visible
+	end
 end)
 
 local tpPanel = createPanel(miscTab.left, "시점")
@@ -1308,7 +1549,7 @@ unload = function()
 	silentAimEnabled = false
 	env.CRUX_GetSilentAimCFrame = nil
 
-	pcall(SkinChanger.cleanup)
+	pcall(SkinChanger.unload)
 	pcall(function() RunService:UnbindFromRenderStep(RENDER_NAME) end)
 	for _, c in ipairs(connections) do
 		pcall(function() c:Disconnect() end)
