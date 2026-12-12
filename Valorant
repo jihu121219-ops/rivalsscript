@@ -1,0 +1,902 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Workspace = game:GetService("Workspace")
+local TweenService = game:GetService("TweenService")
+local VirtualUser = game:GetService("VirtualUser")
+
+local player = Players.LocalPlayer
+local playerGui = player:WaitForChild("PlayerGui")
+local camera = Workspace.CurrentCamera
+
+local GUI_NAME = "OllieReduxHub"
+local CONFIG_NAME = "OllieConfig_v1"
+
+for _, name in ipairs({GUI_NAME, GUI_NAME .. "_Esp"}) do
+    local old = playerGui:FindFirstChild(name)
+    if old then old:Destroy() end
+end
+
+local screenGui = Instance.new("ScreenGui")
+screenGui.Name = GUI_NAME
+screenGui.ResetOnSpawn = false
+screenGui.IgnoreGuiInset = true
+screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+screenGui.DisplayOrder = 200
+screenGui.Parent = playerGui
+
+local blocker = Instance.new("TextButton")
+blocker.Size = UDim2.fromScale(1, 1)
+blocker.BackgroundTransparency = 1
+blocker.Text = ""
+blocker.AutoButtonColor = false
+blocker.ZIndex = 10
+blocker.Visible = false
+blocker.Parent = screenGui
+
+local root = Instance.new("Frame")
+root.Name = "Root"
+root.Size = UDim2.fromOffset(520, 380)
+root.Position = UDim2.new(0.5, -260, 0.5, -190)
+root.BackgroundColor3 = Color3.fromRGB(16, 16, 20)
+root.BorderSizePixel = 0
+root.ClipsDescendants = true
+root.ZIndex = 11
+root.Parent = screenGui
+
+-- Automatically fit the interface to phone/tablet screens.
+local rootScale = Instance.new("UIScale")
+rootScale.Name = "ResponsiveScale"
+rootScale.Parent = root
+local userScale = 1
+local fitScale = 1
+
+local function updateResponsiveScale()
+    local currentCamera = Workspace.CurrentCamera
+    if not currentCamera then return end
+    local viewport = currentCamera.ViewportSize
+    fitScale = math.clamp(math.min(viewport.X / 560, viewport.Y / 430), 0.62, 1)
+    rootScale.Scale = fitScale * userScale
+end
+
+local viewportConnection = nil
+local function bindViewportListener()
+    if viewportConnection then viewportConnection:Disconnect() viewportConnection = nil end
+    local currentCamera = Workspace.CurrentCamera
+    if currentCamera then
+        viewportConnection = currentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(updateResponsiveScale)
+    end
+    updateResponsiveScale()
+end
+
+bindViewportListener()
+Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindViewportListener)
+
+local rootCorner = Instance.new("UICorner")
+rootCorner.CornerRadius = UDim.new(0, 12)
+rootCorner.Parent = root
+
+local rootStroke = Instance.new("UIStroke")
+rootStroke.Color = Color3.fromRGB(160, 60, 210)
+rootStroke.Thickness = 1.5
+rootStroke.Parent = root
+
+local topBar = Instance.new("Frame")
+topBar.Size = UDim2.new(1, 0, 0, 38)
+topBar.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+topBar.BorderSizePixel = 0
+topBar.ZIndex = 12
+topBar.Parent = root
+
+local topBarCorner = Instance.new("UICorner")
+topBarCorner.CornerRadius = UDim.new(0, 12)
+topBarCorner.Parent = topBar
+
+local title = Instance.new("TextLabel")
+title.Size = UDim2.new(1, -120, 1, 0)
+title.Position = UDim2.fromOffset(16, 0)
+title.BackgroundTransparency = 1
+title.Text = "OLLIE REDUX // HUB"
+title.TextColor3 = Color3.fromRGB(220, 200, 255)
+title.Font = Enum.Font.GothamBold
+title.TextSize = 14
+title.TextXAlignment = Enum.TextXAlignment.Left
+title.ZIndex = 13
+title.Parent = topBar
+
+local saveBtn = Instance.new("TextButton")
+saveBtn.Size = UDim2.fromOffset(34, 26)
+saveBtn.Position = UDim2.new(1, -70, 0, 6)
+saveBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+saveBtn.Text = "S"
+saveBtn.TextColor3 = Color3.fromRGB(100, 255, 150)
+saveBtn.Font = Enum.Font.GothamBold
+saveBtn.TextSize = 12
+saveBtn.AutoButtonColor = false
+saveBtn.ZIndex = 13
+saveBtn.Parent = topBar
+
+local saveCorner = Instance.new("UICorner")
+saveCorner.CornerRadius = UDim.new(0, 6)
+saveCorner.Parent = saveBtn
+
+local closeBtn = Instance.new("TextButton")
+closeBtn.Size = UDim2.fromOffset(26, 26)
+closeBtn.Position = UDim2.new(1, -34, 0, 6)
+closeBtn.BackgroundColor3 = Color3.fromRGB(45, 45, 55)
+closeBtn.Text = "X"
+closeBtn.TextColor3 = Color3.fromRGB(240, 240, 240)
+closeBtn.Font = Enum.Font.GothamBold
+closeBtn.TextSize = 12
+closeBtn.AutoButtonColor = false
+closeBtn.ZIndex = 13
+closeBtn.Parent = topBar
+
+local closeCorner = Instance.new("UICorner")
+closeCorner.CornerRadius = UDim.new(0, 6)
+closeCorner.Parent = closeBtn
+
+local pillArea = Instance.new("Frame")
+pillArea.Size = UDim2.new(1, -32, 0, 36)
+pillArea.Position = UDim2.fromOffset(16, 46)
+pillArea.BackgroundColor3 = Color3.fromRGB(24, 24, 30)
+pillArea.BorderSizePixel = 0
+pillArea.ZIndex = 12
+pillArea.Parent = root
+
+local pillCorner = Instance.new("UICorner")
+pillCorner.CornerRadius = UDim.new(0, 10)
+pillCorner.Parent = pillArea
+
+local pillLayout = Instance.new("UIListLayout")
+pillLayout.FillDirection = Enum.FillDirection.Horizontal
+pillLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+pillLayout.Padding = UDim.new(0, 4)
+pillLayout.Parent = pillArea
+
+local pillPadding = Instance.new("UIPadding")
+pillPadding.PaddingLeft = UDim.new(0, 4)
+pillPadding.Parent = pillArea
+
+local pages = {}
+local pillBtns = {}
+
+local function createTab(name, order)
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.fromOffset(100, 28)
+    btn.BackgroundColor3 = (order == 1) and Color3.fromRGB(160, 60, 210) or Color3.fromRGB(34, 34, 44)
+    btn.Text = name
+    btn.TextColor3 = (order == 1) and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(180, 180, 200)
+    btn.Font = Enum.Font.GothamBold
+    btn.TextSize = 13
+    btn.AutoButtonColor = false
+    btn.LayoutOrder = order
+    btn.ZIndex = 13
+    btn.Parent = pillArea
+
+    local bc = Instance.new("UICorner")
+    bc.CornerRadius = UDim.new(0, 8)
+    bc.Parent = btn
+
+    local page = Instance.new("ScrollingFrame")
+    page.Size = UDim2.new(1, -32, 1, -102)
+    page.Position = UDim2.fromOffset(16, 90)
+    page.BackgroundTransparency = 1
+    page.BorderSizePixel = 0
+    page.ScrollBarThickness = 3
+    page.ScrollBarImageColor3 = Color3.fromRGB(160, 60, 210)
+    page.CanvasSize = UDim2.fromOffset(0, 0)
+    page.AutomaticCanvasSize = Enum.AutomaticSize.Y
+    page.Visible = (order == 1)
+    page.ZIndex = 12
+    page.Parent = root
+
+    local pl = Instance.new("UIListLayout")
+    pl.Padding = UDim.new(0, 8)
+    pl.SortOrder = Enum.SortOrder.LayoutOrder
+    pl.Parent = page
+
+    pages[name] = page
+    pillBtns[name] = btn
+
+    btn.MouseButton1Click:Connect(function()
+        for tName, tPage in pairs(pages) do
+            if tPage then tPage.Visible = false end
+        end
+        for tName, tBtn in pairs(pillBtns) do
+            TweenService:Create(tBtn, TweenInfo.new(0.12), {
+                BackgroundColor3 = Color3.fromRGB(34, 34, 44),
+                TextColor3 = Color3.fromRGB(180, 180, 200)
+            }):Play()
+        end
+        TweenService:Create(btn, TweenInfo.new(0.12), {
+            BackgroundColor3 = Color3.fromRGB(160, 60, 210),
+            TextColor3 = Color3.fromRGB(255, 255, 255)
+        }):Play()
+        pages[name].Visible = true
+    end)
+
+    return page
+end
+
+local configMemory = {}
+
+local function addToggle(page, key, label, default, callback)
+    local state = default or false
+    if configMemory[key] ~= nil then
+        state = configMemory[key]
+    end
+
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 42)
+    row.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
+    row.BorderSizePixel = 0
+    row.ZIndex = 13
+    row.Parent = page
+
+    local rc = Instance.new("UICorner")
+    rc.CornerRadius = UDim.new(0, 8)
+    rc.Parent = row
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -60, 1, 0)
+    lbl.Position = UDim2.fromOffset(14, 0)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = label
+    lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 14
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.ZIndex = 14
+    lbl.Parent = row
+
+    local tgl = Instance.new("TextButton")
+    tgl.Size = UDim2.fromOffset(42, 22)
+    tgl.Position = UDim2.new(1, -54, 0.5, -11)
+    tgl.BackgroundColor3 = state and Color3.fromRGB(160, 60, 210) or Color3.fromRGB(50, 50, 60)
+    tgl.Text = ""
+    tgl.AutoButtonColor = false
+    tgl.ZIndex = 14
+    tgl.Parent = row
+
+    local tc = Instance.new("UICorner")
+    tc.CornerRadius = UDim.new(1, 0)
+    tc.Parent = tgl
+
+    local knob = Instance.new("Frame")
+    knob.Size = UDim2.fromOffset(16, 16)
+    knob.Position = state and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3)
+    knob.BackgroundColor3 = Color3.fromRGB(255, 255, 255)
+    knob.BorderSizePixel = 0
+    knob.ZIndex = 15
+    knob.Parent = tgl
+
+    local kc = Instance.new("UICorner")
+    kc.CornerRadius = UDim.new(1, 0)
+    kc.Parent = knob
+
+    tgl.MouseButton1Click:Connect(function()
+        state = not state
+        TweenService:Create(tgl, TweenInfo.new(0.12), {
+            BackgroundColor3 = state and Color3.fromRGB(160, 60, 210) or Color3.fromRGB(50, 50, 60)
+        }):Play()
+        TweenService:Create(knob, TweenInfo.new(0.12), {
+            Position = state and UDim2.fromOffset(23, 3) or UDim2.fromOffset(3, 3)
+        }):Play()
+        configMemory[key] = state
+        callback(state)
+    end)
+
+    if state then
+        task.defer(function() callback(state) end)
+    end
+end
+
+local function addSlider(page, key, label, minV, maxV, defaultV, callback)
+    local currentV = defaultV
+    if configMemory[key] ~= nil then
+        currentV = configMemory[key]
+    end
+
+    local row = Instance.new("Frame")
+    row.Size = UDim2.new(1, 0, 0, 56)
+    row.BackgroundColor3 = Color3.fromRGB(28, 28, 36)
+    row.BorderSizePixel = 0
+    row.ZIndex = 13
+    row.Parent = page
+
+    local rc = Instance.new("UICorner")
+    rc.CornerRadius = UDim.new(0, 8)
+    rc.Parent = row
+
+    local lbl = Instance.new("TextLabel")
+    lbl.Size = UDim2.new(1, -28, 0, 22)
+    lbl.Position = UDim2.fromOffset(14, 4)
+    lbl.BackgroundTransparency = 1
+    lbl.Text = label .. ": " .. tostring(currentV)
+    lbl.TextColor3 = Color3.fromRGB(230, 230, 240)
+    lbl.Font = Enum.Font.Gotham
+    lbl.TextSize = 14
+    lbl.TextXAlignment = Enum.TextXAlignment.Left
+    lbl.ZIndex = 14
+    lbl.Parent = row
+
+    local track = Instance.new("TextButton")
+    track.Size = UDim2.new(1, -28, 0, 8)
+    track.Position = UDim2.fromOffset(14, 38)
+    track.BackgroundColor3 = Color3.fromRGB(50, 50, 60)
+    track.Text = ""
+    track.AutoButtonColor = false
+    track.ZIndex = 14
+    track.Parent = row
+
+    local trc = Instance.new("UICorner")
+    trc.CornerRadius = UDim.new(1, 0)
+    trc.Parent = track
+
+    local fill = Instance.new("Frame")
+    local ratio = math.clamp((currentV - minV) / (maxV - minV), 0, 1)
+    fill.Size = UDim2.new(ratio, 0, 1, 0)
+    fill.BackgroundColor3 = Color3.fromRGB(160, 60, 210)
+    fill.BorderSizePixel = 0
+    fill.ZIndex = 15
+    fill.Parent = track
+
+    local fc = Instance.new("UICorner")
+    fc.CornerRadius = UDim.new(1, 0)
+    fc.Parent = fill
+
+    local dragging = false
+    local dragInput = nil
+    local function update(x)
+        local r = math.clamp((x - track.AbsolutePosition.X) / math.max(track.AbsoluteSize.X, 1), 0, 1)
+        fill.Size = UDim2.new(r, 0, 1, 0)
+        local v = math.floor(minV + (maxV - minV) * r)
+        lbl.Text = label .. ": " .. tostring(v)
+        configMemory[key] = v
+        callback(v)
+    end
+
+    track.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            dragging = true
+            dragInput = input
+            update(input.Position.X)
+        end
+    end)
+
+    UserInputService.InputChanged:Connect(function(input)
+        if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            if dragInput and dragInput.UserInputType == Enum.UserInputType.Touch and input ~= dragInput then return end
+            update(input.Position.X)
+        end
+    end)
+
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input == dragInput then
+            dragging = false
+            dragInput = nil
+        end
+    end)
+    
+    if currentV ~= defaultV then
+        task.defer(function() callback(currentV) end)
+    end
+end
+
+local aimPage = createTab("에임", 1)
+local visPage = createTab("시각", 2)
+local uiPage = createTab("UI 설정", 3)
+
+local aimEnabled = false
+local headPriority = true
+local teamCheck = false
+local wallCheck = false
+local fovSize = 220
+local aimPower = 0.8
+local lastTarget = nil
+local lastUpdate = 0
+
+local fovRing = Instance.new("Frame")
+fovRing.AnchorPoint = Vector2.new(0.5, 0.5)
+fovRing.Position = UDim2.fromScale(0.5, 0.5)
+fovRing.Size = UDim2.fromOffset(fovSize * 2, fovSize * 2)
+fovRing.BackgroundTransparency = 1
+fovRing.Visible = false
+fovRing.ZIndex = 9
+fovRing.Parent = screenGui
+
+local ringCorner = Instance.new("UICorner")
+ringCorner.CornerRadius = UDim.new(1, 0)
+ringCorner.Parent = fovRing
+
+local ringStroke = Instance.new("UIStroke")
+ringStroke.Color = Color3.fromRGB(160, 60, 210)
+ringStroke.Thickness = 1.2
+ringStroke.Transparency = 0.35
+ringStroke.Parent = fovRing
+
+local function getTarget()
+    local best = nil
+    local bestDist = fovSize
+    local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+
+    for _, p in ipairs(Players:GetPlayers()) do
+        if p ~= player and p.Character then
+            local char = p.Character
+            local hum = char:FindFirstChildOfClass("Humanoid")
+            if hum and hum.Health > 0 then
+                if teamCheck and p.Team and player.Team and p.Team == player.Team then
+                    continue
+                end
+
+                local part = char:FindFirstChild("Head")
+                if part then
+                    local screenPos, onScreen = camera:WorldToViewportPoint(part.Position)
+                    if onScreen and screenPos.Z > 0 then
+                        local dist = (Vector2.new(screenPos.X, screenPos.Y) - center).Magnitude
+                        if dist < bestDist then
+                            if wallCheck then
+                                local ray = RaycastParams.new()
+                                ray.FilterType = Enum.RaycastFilterType.Exclude
+                                ray.FilterDescendantsInstances = {camera, char, player.Character}
+                                local hit = Workspace:Raycast(camera.CFrame.Position, part.Position - camera.CFrame.Position, ray)
+                                if hit then continue end
+                            end
+                            bestDist = dist
+                            best = part
+                        end
+                    end
+                end
+            end
+        end
+    end
+    return best
+end
+
+addToggle(aimPage, "aim_enabled", "에임봇 활성화", false, function(on)
+    aimEnabled = on
+    fovRing.Visible = on
+end)
+addToggle(aimPage, "aim_wall", "벽 뒤 무시", false, function(on) wallCheck = on end)
+addToggle(aimPage, "aim_team", "아군 팀 제외", false, function(on) teamCheck = on end)
+
+addSlider(aimPage, "aim_fov", "조준 범위", 60, 500, 220, function(v)
+    fovSize = v
+    fovRing.Size = UDim2.fromOffset(fovSize * 2, fovSize * 2)
+end)
+addSlider(aimPage, "aim_power", "조준 강도", 10, 100, 80, function(v)
+    aimPower = math.clamp(v / 100, 0.05, 1)
+end)
+
+local espEnabled = false
+local highlightCache = {}
+local tagCache = {}
+
+local espGui = Instance.new("ScreenGui")
+espGui.Name = GUI_NAME .. "_Esp"
+espGui.ResetOnSpawn = false
+espGui.IgnoreGuiInset = true
+espGui.DisplayOrder = 150
+espGui.Parent = playerGui
+
+local function cleanup(key)
+    if highlightCache[key] then highlightCache[key]:Destroy() highlightCache[key] = nil end
+    if tagCache[key] then tagCache[key]:Destroy() tagCache[key] = nil end
+end
+
+local function cleanupAll()
+    for k in pairs(highlightCache) do cleanup(k) end
+    for k in pairs(tagCache) do cleanup(k) end
+end
+
+local function checkWall(char)
+    local root = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
+    if not root then return false end
+
+    local ray = RaycastParams.new()
+    ray.FilterType = Enum.RaycastFilterType.Exclude
+    ray.FilterDescendantsInstances = {camera, player.Character, char}
+    local hit = Workspace:Raycast(camera.CFrame.Position, root.Position - camera.CFrame.Position, ray)
+    return hit ~= nil
+end
+
+local function renderEsp(p, char)
+    local key = p.UserId
+
+    if not char or not char.Parent then
+        cleanup(key)
+        return
+    end
+
+    local isSameTeam = false
+    if p.Team and player.Team and p.Team == player.Team then
+        isSameTeam = true
+    end
+    if not isSameTeam and p.TeamColor and player.TeamColor and p.TeamColor == player.TeamColor then
+        isSameTeam = true
+    end
+    
+    if isSameTeam then
+        cleanup(key)
+        return
+    end
+
+    local hum = char:FindFirstChildOfClass("Humanoid")
+    if hum and hum.Health <= 0 then
+        cleanup(key)
+        return
+    end
+
+    local rootPart = char:FindFirstChild("HumanoidRootPart") or char:FindFirstChild("Head")
+    if not rootPart then
+        cleanup(key)
+        return
+    end
+
+    if espEnabled then
+        local hl = highlightCache[key]
+        if not hl or hl.Parent ~= char then
+            if hl then hl:Destroy() end
+            hl = Instance.new("Highlight")
+            hl.Adornee = char
+            hl.FillTransparency = 0.6
+            hl.OutlineTransparency = 0.1
+            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            hl.Parent = char
+            highlightCache[key] = hl
+        end
+
+        if checkWall(char) then
+            hl.FillColor = Color3.fromRGB(255, 50, 50)
+            hl.OutlineColor = Color3.fromRGB(255, 100, 100)
+        else
+            hl.FillColor = Color3.fromRGB(50, 255, 100)
+            hl.OutlineColor = Color3.fromRGB(100, 255, 150)
+        end
+
+        local tag = tagCache[key]
+        if not tag or not tag.Parent then
+            if tag then tag:Destroy() end
+            tag = Instance.new("BillboardGui")
+            tag.Adornee = rootPart
+            tag.Size = UDim2.fromOffset(150, 45)
+            tag.StudsOffset = Vector3.new(0, 3, 0)
+            tag.AlwaysOnTop = true
+            tag.Parent = espGui
+
+            local nameLabel = Instance.new("TextLabel")
+            nameLabel.Name = "NameText"
+            nameLabel.Size = UDim2.new(1, 0, 0, 20)
+            nameLabel.BackgroundTransparency = 1
+            nameLabel.TextColor3 = Color3.fromRGB(220, 190, 255)
+            nameLabel.TextStrokeTransparency = 0.3
+            nameLabel.Font = Enum.Font.GothamBold
+            nameLabel.TextSize = 12
+            nameLabel.Parent = tag
+
+            local barBg = Instance.new("Frame")
+            barBg.Name = "BarBg"
+            barBg.Size = UDim2.new(1, -20, 0, 6)
+            barBg.Position = UDim2.new(0.5, 0, 0, 22)
+            barBg.AnchorPoint = Vector2.new(0.5, 0)
+            barBg.BackgroundColor3 = Color3.fromRGB(30, 30, 30)
+            barBg.BorderSizePixel = 0
+            barBg.Parent = tag
+
+            local bgCorner = Instance.new("UICorner")
+            bgCorner.CornerRadius = UDim.new(1, 0)
+            bgCorner.Parent = barBg
+
+            local barFill = Instance.new("Frame")
+            barFill.Name = "BarFill"
+            barFill.Size = UDim2.fromScale(1, 1)
+            barFill.BackgroundColor3 = Color3.fromRGB(50, 255, 100)
+            barFill.BorderSizePixel = 0
+            barFill.Parent = barBg
+
+            local fillCorner = Instance.new("UICorner")
+            fillCorner.CornerRadius = UDim.new(1, 0)
+            fillCorner.Parent = barFill
+
+            tagCache[key] = tag
+        else
+            tag.Adornee = rootPart
+        end
+
+        local lbl = tag:FindFirstChild("NameText")
+        local barBg = tag:FindFirstChild("BarBg")
+        if lbl and barBg then
+            local barFill = barBg:FindFirstChild("BarFill")
+            local myRoot = player.Character and (player.Character:FindFirstChild("HumanoidRootPart") or player.Character:FindFirstChild("Head"))
+            
+            local distStr = ""
+            if myRoot then
+                distStr = string.format(" [%dm]", math.floor((rootPart.Position - myRoot.Position).Magnitude))
+            end
+            
+            lbl.Text = p.DisplayName .. distStr
+
+            if hum and barFill then
+                local ratio = math.clamp(hum.Health / hum.MaxHealth, 0, 1)
+                barFill.Size = UDim2.fromScale(ratio, 1)
+                
+                if ratio > 0.5 then
+                    barFill.BackgroundColor3 = Color3.fromRGB(50, 255, 100)
+                elseif ratio > 0.2 then
+                    barFill.BackgroundColor3 = Color3.fromRGB(255, 200, 50)
+                else
+                    barFill.BackgroundColor3 = Color3.fromRGB(255, 50, 50)
+                end
+            end
+        end
+    else
+        cleanup(key)
+    end
+end
+
+addToggle(visPage, "esp_enabled", "ESP (모든 기능 통합)", false, function(on)
+    espEnabled = on
+    if not on then cleanupAll() end
+end)
+
+addSlider(uiPage, "ui_scale_percent", "UI 크기 (%)", 60, 120, 100, function(v)
+    userScale = v / 100
+    updateResponsiveScale()
+end)
+
+local uiHint = Instance.new("TextLabel")
+uiHint.Size = UDim2.new(1, 0, 0, 54)
+uiHint.BackgroundTransparency = 1
+uiHint.Text = "상단 바를 드래그해 창을 이동하세요.\n우측 아래 모서리를 드래그해 창 크기를 조절할 수 있습니다."
+uiHint.TextColor3 = Color3.fromRGB(180, 180, 200)
+uiHint.Font = Enum.Font.Gotham
+uiHint.TextSize = 12
+uiHint.TextWrapped = true
+uiHint.Parent = uiPage
+
+local function loadConfig()
+    if not isfolder or not isfile then return end
+    if not isfolder("OllieHub") then
+        makefolder("OllieHub")
+    end
+    
+    if isfile("OllieHub/" .. CONFIG_NAME .. ".json") then
+        local success, data = pcall(function()
+            return game:GetService("HttpService"):JSONDecode(readfile("OllieHub/" .. CONFIG_NAME .. ".json"))
+        end)
+        
+        if success and type(data) == "table" then
+            for k, v in pairs(data) do
+                configMemory[k] = v
+            end
+        end
+    end
+end
+
+local function saveConfig()
+    if not isfolder or not writefile then return end
+    if not isfolder("OllieHub") then
+        makefolder("OllieHub")
+    end
+    
+    local success, encoded = pcall(function()
+        return game:GetService("HttpService"):JSONEncode(configMemory)
+    end)
+    
+    if success then
+        writefile("OllieHub/" .. CONFIG_NAME .. ".json", encoded)
+    end
+end
+
+loadConfig()
+
+RunService:BindToRenderStep("OllieReduxStep", Enum.RenderPriority.Camera.Value + 1, function()
+    camera = Workspace.CurrentCamera
+    if not camera then return end
+
+    if aimEnabled then
+        local center = Vector2.new(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2)
+        fovRing.Position = UDim2.fromOffset(center.X, center.Y)
+
+        local now = tick()
+        if now - lastUpdate > 0.08 then
+            lastTarget = getTarget()
+            lastUpdate = now
+        end
+
+        if lastTarget and lastTarget.Parent then
+            local pos = lastTarget.Position
+            local look = CFrame.lookAt(camera.CFrame.Position, pos)
+            pcall(function()
+                camera.CFrame = camera.CFrame:Lerp(look, aimPower)
+            end)
+        end
+    end
+
+    if espEnabled then
+        for _, p in ipairs(Players:GetPlayers()) do
+            if p ~= player then
+                pcall(function() renderEsp(p, p.Character) end)
+            end
+        end
+    end
+end)
+
+Players.PlayerRemoving:Connect(function(p) cleanup(p.UserId) end)
+
+-- Touch and mouse window dragging.
+local windowDragging = false
+local windowDragInput = nil
+local dragStart = Vector2.zero
+local startPos = UDim2.new()
+
+topBar.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        windowDragging = true
+        windowDragInput = input
+        dragStart = Vector2.new(input.Position.X, input.Position.Y)
+        startPos = root.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if windowDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        if windowDragInput and windowDragInput.UserInputType == Enum.UserInputType.Touch and input ~= windowDragInput then return end
+        local delta = Vector2.new(input.Position.X, input.Position.Y) - dragStart
+        root.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input == windowDragInput then
+        windowDragging = false
+        windowDragInput = nil
+    end
+end)
+
+-- Bottom-right resize handle.
+local resizeGrip = Instance.new("TextButton")
+resizeGrip.Name = "ResizeGrip"
+resizeGrip.Size = UDim2.fromOffset(30, 30)
+resizeGrip.AnchorPoint = Vector2.new(1, 1)
+resizeGrip.Position = UDim2.new(1, -4, 1, -4)
+resizeGrip.BackgroundColor3 = Color3.fromRGB(80, 55, 105)
+resizeGrip.Text = "↘"
+resizeGrip.TextColor3 = Color3.fromRGB(235, 220, 255)
+resizeGrip.TextSize = 18
+resizeGrip.Font = Enum.Font.GothamBold
+resizeGrip.AutoButtonColor = false
+resizeGrip.ZIndex = 30
+resizeGrip.Parent = root
+Instance.new("UICorner", resizeGrip).CornerRadius = UDim.new(0, 7)
+
+local resizing = false
+local resizeInput = nil
+local resizeStart = Vector2.zero
+local resizeStartSize = Vector2.zero
+
+resizeGrip.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        resizing = true
+        resizeInput = input
+        resizeStart = Vector2.new(input.Position.X, input.Position.Y)
+        resizeStartSize = Vector2.new(root.Size.X.Offset, root.Size.Y.Offset)
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if resizing and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        if resizeInput and resizeInput.UserInputType == Enum.UserInputType.Touch and input ~= resizeInput then return end
+        local delta = Vector2.new(input.Position.X, input.Position.Y) - resizeStart
+        root.Size = UDim2.fromOffset(
+            math.clamp(resizeStartSize.X + delta.X / math.max(rootScale.Scale, 0.1), 360, 900),
+            math.clamp(resizeStartSize.Y + delta.Y / math.max(rootScale.Scale, 0.1), 280, 700)
+        )
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input == resizeInput then
+        resizing = false
+        resizeInput = nil
+    end
+end)
+
+-- Movable floating button remains visible while the main window is hidden.
+local floatingToggle = Instance.new("TextButton")
+floatingToggle.Name = "FloatingToggle"
+floatingToggle.Size = UDim2.fromOffset(56, 56)
+floatingToggle.Position = UDim2.new(1, -76, 1, -110)
+floatingToggle.BackgroundColor3 = Color3.fromRGB(125, 55, 175)
+floatingToggle.Text = "OLLIE"
+floatingToggle.TextColor3 = Color3.fromRGB(255, 255, 255)
+floatingToggle.TextSize = 12
+floatingToggle.Font = Enum.Font.GothamBold
+floatingToggle.AutoButtonColor = false
+floatingToggle.ZIndex = 300
+floatingToggle.Parent = screenGui
+Instance.new("UICorner", floatingToggle).CornerRadius = UDim.new(1, 0)
+local floatingStroke = Instance.new("UIStroke")
+floatingStroke.Color = Color3.fromRGB(220, 170, 255)
+floatingStroke.Thickness = 1.5
+floatingStroke.Parent = floatingToggle
+
+local floatingDragging = false
+local floatingMoved = false
+local floatingInput = nil
+local floatingStart = Vector2.zero
+local floatingStartPos = UDim2.new()
+
+floatingToggle.InputBegan:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+        floatingDragging = true
+        floatingMoved = false
+        floatingInput = input
+        floatingStart = Vector2.new(input.Position.X, input.Position.Y)
+        floatingStartPos = floatingToggle.Position
+    end
+end)
+
+UserInputService.InputChanged:Connect(function(input)
+    if floatingDragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+        if floatingInput and floatingInput.UserInputType == Enum.UserInputType.Touch and input ~= floatingInput then return end
+        local delta = Vector2.new(input.Position.X, input.Position.Y) - floatingStart
+        if delta.Magnitude > 6 then floatingMoved = true end
+        floatingToggle.Position = UDim2.new(
+            floatingStartPos.X.Scale, floatingStartPos.X.Offset + delta.X,
+            floatingStartPos.Y.Scale, floatingStartPos.Y.Offset + delta.Y
+        )
+    end
+end)
+
+UserInputService.InputEnded:Connect(function(input)
+    if input.UserInputType == Enum.UserInputType.MouseButton1 or input == floatingInput then
+        if floatingDragging and not floatingMoved then root.Visible = not root.Visible end
+        floatingDragging = false
+        floatingInput = nil
+    end
+end)
+
+saveBtn.MouseButton1Click:Connect(function()
+    saveConfig()
+    saveBtn.Text = "V"
+    task.delay(1, function()
+        saveBtn.Text = "S"
+    end)
+end)
+
+closeBtn.MouseButton1Click:Connect(function()
+    root.Visible = false
+    blocker.Visible = false
+end)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if not gameProcessed then
+        if input.KeyCode == Enum.KeyCode.RightShift then
+            local isActive = not root.Visible
+            root.Visible = isActive
+            blocker.Visible = isActive
+            
+            task.spawn(function()
+                pcall(function()
+                    if VirtualUser then
+                        VirtualUser:CaptureController()
+                        VirtualUser:ButtonDown(Enum.KeyCode.Zero)
+                        task.wait(0.05)
+                        VirtualUser:ButtonUp(Enum.KeyCode.Zero)
+                    end
+                    
+                    local success, err = pcall(function()
+                        local vim = game:GetService("VirtualInputManager")
+                        if vim then
+                            vim:SendKeyEvent(true, Enum.KeyCode.Zero, false, game)
+                            task.wait(0.05)
+                            vim:SendKeyEvent(false, Enum.KeyCode.Zero, false, game)
+                        end
+                    end)
+                end)
+            end)
+        end
+    end
+end)
