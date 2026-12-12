@@ -60,14 +60,17 @@ end
 
 local aimEnabled = false
 local silentAimEnabled = false
+local noRecoilEnabled = false
 local silentPrediction = 0.165
+local silentHitChance = 100
 local teamCheck = false
 local wallCheck = false
 local fovSize = 220
 local aimPower = 0.8
 local lastTarget = nil
-local lastSilentTarget = nil
 local lastUpdate = 0
+local lastCameraLook = nil
+local recoilSuppressYaw = 0
 
 local tpEnabled = false
 local tpDistance = 12
@@ -215,14 +218,22 @@ ringStroke.Thickness = 1.2
 ringStroke.Transparency = 0.35
 ringStroke.Parent = fovRing
 
+local function isSameTeam(p, char)
+	if not teamCheck then return false end
+	if p.Team and player.Team and p.Team == player.Team then return true end
+	if p.TeamColor and player.TeamColor and p.TeamColor == player.TeamColor then return true end
+	local mySide = player:GetAttribute("Side") or (player.Character and player.Character:GetAttribute("Side"))
+	local targetSide = p:GetAttribute("Side") or (char and char:GetAttribute("Side"))
+	if mySide ~= nil and targetSide ~= nil and mySide == targetSide then return true end
+	return false
+end
+
 local function isValidEnemy(p)
 	if p == player or not p.Character then return false end
 	local char = p.Character
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then return false end
-	if teamCheck and p.Team and player.Team and p.Team == player.Team then
-		return false
-	end
+	if isSameTeam(p, char) then return false end
 	local be = char:FindFirstChild("BodyEffects")
 	local ko = be and be:FindFirstChild("K.O")
 	if ko and ko.Value == true then return false end
@@ -264,26 +275,148 @@ local function getTarget()
 	return best
 end
 
--- // Silent Aim Target Resolver
-local function getSilentAimCFrame()
-	if not silentAimEnabled then return nil end
-	local targetPart = getTarget()
-	lastSilentTarget = targetPart
-	if targetPart and targetPart.Parent then
-		local vel = Vector3.zero
-		pcall(function()
-			if typeof(targetPart.AssemblyLinearVelocity) == "Vector3" then
-				vel = targetPart.AssemblyLinearVelocity
-			elseif typeof(targetPart.Velocity) == "Vector3" then
-				vel = targetPart.Velocity
-			end
-		end)
-		return targetPart.CFrame + (vel * silentPrediction)
+-- // No Recoil Helper (Camera recoil kick compensation)
+local function applyNoRecoil(activeCam)
+	if not noRecoilEnabled or not activeCam then
+		lastCameraLook = activeCam and activeCam.CFrame.LookVector or nil
+		recoilSuppressYaw = 0
+		return
 	end
-	return nil
+
+	local currentLook = activeCam.CFrame.LookVector
+	local isFiring = UserInputService:IsMouseButtonPressed(Enum.UserInputType.MouseButton1)
+
+	if lastCameraLook then
+		local _, curYaw, _ = CFrame.lookAt(Vector3.zero, currentLook):ToEulerAnglesYXZ()
+		local _, prevYaw, _ = CFrame.lookAt(Vector3.zero, lastCameraLook):ToEulerAnglesYXZ()
+		local yawDelta = curYaw - prevYaw
+
+		if isFiring then
+			local curPitch = math.asin(math.clamp(currentLook.Y, -1, 1))
+			local prevPitch = math.asin(math.clamp(lastCameraLook.Y, -1, 1))
+			local pitchUp = curPitch - prevPitch
+
+			if pitchUp > 0.0005 then
+				local pos = activeCam.CFrame.Position
+				local compensatedLook = (currentLook - Vector3.new(0, pitchUp * 0.85, 0)).Unit
+				pcall(function()
+					activeCam.CFrame = CFrame.lookAt(pos, pos + compensatedLook)
+				end)
+				currentLook = activeCam.CFrame.LookVector
+			end
+
+			if math.abs(yawDelta) > 0.0004 and math.abs(yawDelta) < 0.05 then
+				recoilSuppressYaw = recoilSuppressYaw - (yawDelta * 0.7)
+				local pos = activeCam.CFrame.Position
+				local cf = CFrame.lookAt(pos, pos + currentLook) * CFrame.Angles(0, -yawDelta * 0.65, 0)
+				pcall(function()
+					activeCam.CFrame = cf
+				end)
+				currentLook = activeCam.CFrame.LookVector
+			end
+		else
+			recoilSuppressYaw = 0
+		end
+	end
+
+	lastCameraLook = currentLook
 end
 
-env.CRUX_GetSilentAimCFrame = getSilentAimCFrame
+-- // Silent Aim Hook (Raycast + Mouse, PlayerScripts-safe)
+local function getPredictedTarget()
+	if not silentAimEnabled then return nil, nil end
+	if silentHitChance < 100 and math.random(1, 100) > silentHitChance then
+		return nil, nil
+	end
+	local part = getTarget()
+	if not part or not part.Parent then return nil, nil end
+
+	local vel = Vector3.zero
+	local okVel, v = pcall(function()
+		return part.AssemblyLinearVelocity
+	end)
+	if okVel and typeof(v) == "Vector3" then
+		vel = v
+	end
+	local predictedPos = part.Position + (vel * silentPrediction)
+	local predictedCf = CFrame.new(predictedPos) * (part.CFrame - part.CFrame.Position)
+	return part, predictedCf
+end
+
+local function isPlayerScriptsCaller()
+	if not debug or type(debug.info) ~= "function" then return false end
+	for lvl = 2, 10 do
+		local ok, src = pcall(debug.info, lvl, "s")
+		if not ok or not src then break end
+		if string.find(src, "PlayerModule", 1, true) or string.find(src, "Spatial", 1, true) then
+			return true
+		end
+	end
+	return false
+end
+
+if type(hookmetamethod) == "function" then
+	pcall(function()
+		local oldNamecall
+		oldNamecall = hookmetamethod(game, "__namecall", function(self, ...)
+			if silentAimEnabled and self == Workspace then
+				local method = getnamecallmethod and getnamecallmethod()
+				if method == "Raycast" then
+					local args = {...}
+					local origin = args[1]
+					local direction = args[2]
+					local activeCam = Workspace.CurrentCamera
+					if typeof(origin) == "Vector3" and typeof(direction) == "Vector3" and activeCam then
+						if direction.Magnitude > 15 and (origin - activeCam.CFrame.Position).Magnitude < 12 then
+							local part, predictedCf = getPredictedTarget()
+							if part and predictedCf then
+								local newDir = (predictedCf.Position - origin).Unit * direction.Magnitude
+								args[2] = newDir
+								return oldNamecall(self, unpack(args))
+							end
+						end
+					end
+				elseif method == "FindPartOnRayWithIgnoreList" or method == "FindPartOnRay" then
+					local args = {...}
+					local rayObj = args[1]
+					local activeCam = Workspace.CurrentCamera
+					if typeof(rayObj) == "Ray" and activeCam and rayObj.Direction.Magnitude > 15 and (rayObj.Origin - activeCam.CFrame.Position).Magnitude < 12 then
+						local part, predictedCf = getPredictedTarget()
+						if part and predictedCf then
+							local newDir = (predictedCf.Position - rayObj.Origin).Unit * rayObj.Direction.Magnitude
+							args[1] = Ray.new(rayObj.Origin, newDir)
+							return oldNamecall(self, unpack(args))
+						end
+					end
+				end
+			end
+			return oldNamecall(self, ...)
+		end)
+	end)
+
+	pcall(function()
+		local oldIndex
+		oldIndex = hookmetamethod(game, "__index", function(self, key)
+			if silentAimEnabled and (key == "Hit" or key == "Target") then
+				if type(checkcaller) == "function" and checkcaller() then
+					return oldIndex(self, key)
+				end
+				if not isPlayerScriptsCaller() then
+					local okClass, isMouse = pcall(function()
+						return self:IsA("Mouse")
+					end)
+					if okClass and isMouse then
+						local part, predictedCf = getPredictedTarget()
+						if part and predictedCf then
+							return (key == "Hit" and predictedCf or part)
+						end
+					end
+				end
+			end
+			return oldIndex(self, key)
+		end)
+	end)
+end
 
 -- // FearlessSkins All-Skin Changer (Toggleable in 시각 tab)
 local SkinChanger = {
@@ -474,7 +607,7 @@ function SkinChanger.enable()
 			Font = Enum.Font.GothamBold,
 			Position = UDim2.fromOffset(12, 0),
 			Size = UDim2.new(1, -56, 0, 36),
-			Text = "Skin Changer (RightShift)",
+			Text = "Skin Changer",
 			TextColor3 = TEXT_COL,
 			TextSize = 15,
 			TextXAlignment = Enum.TextXAlignment.Left,
@@ -875,7 +1008,7 @@ topLine.Size = UDim2.new(1, 0, 0, 1)
 topLine.Position = UDim2.new(0, 0, 1, -1)
 topLine.BackgroundColor3 = C.border
 topLine.BorderSizePixel = 0
-topLine.Parent = topBar
+topBar.Parent = topBar
 
 makeLogo(topBar, 32, 26)
 
@@ -1330,7 +1463,7 @@ mobileToggle.InputBegan:Connect(function(input)
 end)
 track(UserInputService.InputChanged:Connect(function(input)
 	if not toggleDragging then return end
-	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType.MouseMovement then
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseMovement then
 		local delta = input.Position - toggleDragStart
 		if delta.Magnitude > 6 then toggleMoved = true end
 		mobileToggle.Position = UDim2.new(
@@ -1340,7 +1473,7 @@ track(UserInputService.InputChanged:Connect(function(input)
 	end
 end))
 track(UserInputService.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType.MouseButton1 then
+	if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
 		if toggleDragging then
 			toggleDragging = false
 			if not toggleMoved and stage == "menu" then
@@ -1378,8 +1511,17 @@ end)
 addSlider(aimTunePanel, "silent_pred_x1000", "사일런트 예측 (x0.001)", 0, 500, 165, function(v)
 	silentPrediction = v / 1000
 end)
+addSlider(aimTunePanel, "silent_hitchance", "사일런트 명중률 (%)", 1, 100, 100, function(v)
+	silentHitChance = v
+end)
 
-local aimFilterPanel = createPanel(aimTab.right, "에임 필터")
+local aimFilterPanel = createPanel(aimTab.right, "에임 필터 & 반동")
+addSection(aimFilterPanel, "반동")
+addToggle(aimFilterPanel, "no_recoil_enabled", "무반동 활성화", false, function(on)
+	noRecoilEnabled = on
+	lastCameraLook = nil
+	recoilSuppressYaw = 0
+end)
 addSection(aimFilterPanel, "필터")
 addToggle(aimFilterPanel, "aim_wall", "벽 뒤 무시", false, function(on) wallCheck = on end)
 addToggle(aimFilterPanel, "aim_team", "아군 팀 제외", false, function(on) teamCheck = on end)
@@ -1526,9 +1668,7 @@ RunService:BindToRenderStep(RENDER_NAME, Enum.RenderPriority.Camera.Value + 1, f
 		end
 	end
 
-	if silentAimEnabled then
-		pcall(getSilentAimCFrame)
-	end
+	applyNoRecoil(camera)
 
 	if espEnabled then
 		for _, p in ipairs(Players:GetPlayers()) do
@@ -1547,7 +1687,7 @@ unload = function()
 	unloaded = true
 
 	silentAimEnabled = false
-	env.CRUX_GetSilentAimCFrame = nil
+	noRecoilEnabled = false
 
 	pcall(SkinChanger.unload)
 	pcall(function() RunService:UnbindFromRenderStep(RENDER_NAME) end)
